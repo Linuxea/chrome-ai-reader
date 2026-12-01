@@ -16,8 +16,28 @@ import { downloadFile, sanitizeFilename } from '../../shared/download';
 import { formatDateOnly } from '../../shared/format';
 import { t } from '../../shared/i18n.js';
 
-/** D-01: 720 CSS px card → 1440 px wide PNG (crisp in chat apps). */
-const PNG_SCALE = 2;
+/**
+ * D-01 (revised 2026-12): 3x. The card is 720 CSS px wide, so 2x produced a
+ * 1440 px PNG — crisp at 1:1 but soft the moment a viewer shows it larger
+ * (HiDPI at natural size, 150 % OS scaling) and after a chat app recompresses
+ * it. 3x = 2160 px keeps 14 px body text at 42 device px, which survives both.
+ * Verified that drawImage re-rasterizes the foreignObject SVG at the target
+ * size (pixel-identical to a native 2x render), so this is real resolution,
+ * not an upscale.
+ */
+const PNG_SCALE = 3;
+/**
+ * Canvas safety: keep the longest side under 32000 px (Chrome's own limit is
+ * 65535, but a 16000 px-tall card at 3x would also be a 100M-pixel canvas).
+ * The E-01 cascade caps cards at MAX_CARD_HEIGHT = 16000 CSS px; beyond
+ * ~10666 px the scale falls back toward 2x instead of failing toBlob.
+ */
+const MAX_PNG_SIDE = 32000;
+
+/** Uniform scale that both fills `scale` and keeps the canvas inside limits. */
+export function pngScaleFor(height: number, scale: number = PNG_SCALE): number {
+  return Math.max(1, Math.min(scale, MAX_PNG_SIDE / Math.max(height, 1)));
+}
 
 /** Mount off-screen, read the laid-out height, remove immediately. */
 function measureOffscreen(el: HTMLElement): number {
@@ -74,9 +94,10 @@ export async function rasterizeElement(
     `<foreignObject x="0" y="0" width="100%" height="100%">${html}</foreignObject></svg>`;
   const svgUrl = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   const img = await loadImage(svgUrl);
+  const s = pngScaleFor(height, scale);
   const canvas = document.createElement('canvas');
-  canvas.width = Math.max(1, Math.round(width * scale));
-  canvas.height = Math.max(1, Math.round(height * scale));
+  canvas.width = Math.max(1, Math.round(width * s));
+  canvas.height = Math.max(1, Math.round(height * s));
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('canvas 2d context unavailable');
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
