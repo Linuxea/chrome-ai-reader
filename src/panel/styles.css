@@ -1315,9 +1315,15 @@
   overflow: hidden auto;
   max-height: calc(100vh - 140px);
 }
+/* Layout box of the preview: JS sizes it to the SCALED card on both axes;
+   overflow hidden absorbs the zoom box's untransformed layout overflow so
+   the scroll container (inner) sees exactly the visible card. */
 .share-preview-scaler {
+  overflow: hidden;
+}
+/* The card's intrinsic 720px layout box, scaled visually. */
+.share-preview-zoom {
   transform-origin: top left;
-  width: max-content; /* keeps the card's intrinsic layout while scaled */
 }
 
 /* ===== Podcast ===== */
