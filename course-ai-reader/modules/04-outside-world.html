@@ -1,0 +1,584 @@
+<section class="module" id="module-4" style="background: var(--color-bg)">
+  <div class="module-content">
+    <header class="module-header animate-in">
+      <span class="module-number">04</span>
+      <h1 class="module-title">外部世界：模型、搜索、语音与本地代工厂</h1>
+      <p class="module-subtitle">插件一旦要跟外面打交道，密钥和「谁允许调」就变成了架构问题 —— 这一层有三道防线。</p>
+    </header>
+
+    <div class="module-body">
+
+      <!-- ══════════════════ SCREEN 1 ══════════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">外部世界全景：四家供应商 + 一份账单</h2>
+
+        <p>你自己写代码的时候，模型调用基本就是一次 <span class="term" data-definition="fetch 是浏览器自带的「去拿东西」动作：给一个网址，它把结果送回来。在扩展里调模型，用的也是它。">fetch</span>。但放进浏览器插件，这一步多了三件事：<strong>谁能调</strong>、<strong>密钥从哪来</strong>、<strong>失败了怎么办</strong>。</p>
+
+        <p>把整个扩展看成一条供应链：网页原文是<strong>原料</strong>，扩展是中间的<strong>印刷厂</strong> —— 把原文排版成一张能读懂的提问单；上游的模型是<strong>发电厂</strong>，发回来的文字和语音是<strong>快递</strong>，最后送到你手上。</p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone arch-zone-external">
+            <h4 class="arch-zone-label">外部服务（花钱的地方）</h4>
+            <div class="arch-component" data-desc="DeepSeek（默认）/ OpenAI 兼容的任何服务（Ollama、vLLM、Ark）/ Anthropic Claude。答一句话算一句话的钱。">
+              <div class="arch-icon">🧠</div>
+              <span>模型 API</span>
+            </div>
+            <div class="arch-component" data-desc="不是独立服务 —— 是 DeepSeek 服务端自带的一个工具。声明它，模型自己决定要不要用。">
+              <div class="arch-icon">🔍</div>
+              <span>联网搜索</span>
+            </div>
+            <div class="arch-component" data-desc="文字转语音。App ID + 访问密钥两件套，按字符计费。">
+              <div class="arch-icon">🔊</div>
+              <span>火山引擎 TTS</span>
+            </div>
+            <div class="arch-component" data-desc="你自己机器上跑的一个小 Node 服务，只为播客功能存在。127.0.0.1:3456，只听本机。">
+              <div class="arch-icon">🖥️</div>
+              <span>本地代理</span>
+            </div>
+          </div>
+          <div class="arch-zone arch-zone-browser">
+            <h4 class="arch-zone-label">你自己机器上的数据</h4>
+            <div class="arch-component" data-desc="三个不同的抽屉：跟账号走的、只在本机的、关掉浏览器就消失的。">
+              <div class="arch-icon">🗄️</div>
+              <span>storage.sync / .local / .session</span>
+            </div>
+            <div class="arch-component" data-desc="一个真正的数据库，5 张表：对话、高亮、批注、翻译、TTS 音频缓存。">
+              <div class="arch-icon">💾</div>
+              <span>IndexedDB</span>
+            </div>
+          </div>
+          <div class="arch-description" id="arch-desc">点上面任意一个方块，看看它在供应链里扮演什么角色。</div>
+        </div>
+
+        <p><strong>本地那半边：一个数据库，5 张表。</strong> 所有聊天记录、高亮、批注、翻译、语音缓存都挤在同一个 <span class="term" data-definition="IndexedDB 是浏览器自带的本地数据库（不是 cookies），能存大块的文本和二进制数据，关掉浏览器也还在。">IndexedDB</span> 里，<code>DB_VERSION</code> 就是它的改版号。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export const</span> DB_VERSION = 4;</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">upgrade</span>(db: IDBDatabase): void {</span>
+<span class="code-line">  db.<span class="code-function">createObjectStore</span>(<span class="code-string">'chats'</span>, { keyPath: <span class="code-string">'id'</span> }).<span class="code-function">createIndex</span>(<span class="code-string">'updatedAt'</span>, <span class="code-string">'updatedAt'</span>);</span>
+<span class="code-line">  db.<span class="code-function">createObjectStore</span>(<span class="code-string">'highlights'</span>, { keyPath: <span class="code-string">'id'</span> }).<span class="code-function">createIndex</span>(<span class="code-string">'url'</span>, <span class="code-string">'url'</span>);</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!db.objectStoreNames.<span class="code-function">contains</span>(<span class="code-string">'annotations'</span>)) db.<span class="code-function">createObjectStore</span>(<span class="code-string">'annotations'</span>, { keyPath: <span class="code-string">'key'</span> });</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!db.objectStoreNames.<span class="code-function">contains</span>(<span class="code-string">'translations'</span>)) db.<span class="code-function">createObjectStore</span>(<span class="code-string">'translations'</span>, { keyPath: <span class="code-string">'key'</span> });</span>
+<span class="code-line">  db.<span class="code-function">createObjectStore</span>(<span class="code-string">'ttsAudio'</span>, { keyPath: <span class="code-string">'key'</span> }).<span class="code-function">createIndex</span>(<span class="code-string">'lastUsedAt'</span>, <span class="code-string">'lastUsedAt'</span>);</span>
+<span class="code-line">}</span>
+    </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这个数据库的版本号是 4 —— 每加一张表，版本号 +1，老用户升级时浏览器才会跑升级逻辑。</p>
+              <p class="tl">建库的时候顺手建索引：对话按更新时间排（历史列表要按时间倒序），高亮按网址查。</p>
+              <p class="tl">批注和翻译用「网址 + 文本」算出来的 key 当主键 —— 同一份内容不会存两遍。</p>
+              <p class="tl">TTS 音频缓存也住在这儿，还记了「上次什么时候用过」，好让最久没人用的先被清掉（<span class="term" data-definition="LRU（Least Recently Used，最近最少使用）是缓存的淘汰规矩：最久没被碰过的那条先被丢掉。">LRU</span>）。</p>
+              <p class="tl">真实文件里每张表都套了一层「已经存在就别重复建」的判断，这里摘的是最核心的几行。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">💰</div>
+          <div class="callout-content">
+            <strong class="callout-title">成本发生在哪</strong>
+            <p>钱花在模型和 TTS 上。本地代理、IndexedDB、浏览器存储都不花钱。所以「要不要加这个功能」这个问题，先看它会不会多调一次模型。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════ SCREEN 2 ══════════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">两个模型服务商，一套代码</h2>
+
+        <p>这个扩展同时支持 <span class="term" data-definition="服务商（provider）是模型背后的那家公司或服务器。同样的协议换个服务商，就能换个模型，代码几乎不用动。">DeepSeek / OpenAI 兼容协议</span> 和 <span class="term" data-definition="这里的「协议」是两家服务约定的说话方式：请求长什么样、回答怎么分段回来。">Anthropic 原生协议</span>。用户只改一个设置项，worker 就把整个「翻译官」换掉 —— 上游换了发电厂，印刷厂的活儿一点没变。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">resolveProvider</span>(noKeyErrorKey = <span class="code-string">'error.noApiKey'</span>): Promise&lt;ResolveResult&gt; {</span>
+<span class="code-line">  <span class="code-keyword">const</span> [s, stored] = <span class="code-keyword">await</span> Promise.<span class="code-function">all</span>([</span>
+<span class="code-line">    <span class="code-function">readSettings</span>([<span class="code-string">'provider'</span>, <span class="code-string">'apiKey'</span>, <span class="code-string">'modelName'</span>, <span class="code-string">'language'</span>]),</span>
+<span class="code-line">    <span class="code-function">readStoredSettings</span>([<span class="code-string">'apiBase'</span>]),</span>
+<span class="code-line">  ]);</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!s.apiKey) <span class="code-keyword">return</span> { ok: <span class="code-keyword">false</span>, errorKey: noKeyErrorKey };</span>
+<span class="code-line">  <span class="code-keyword">const</span> model = s.modelName;</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!s.modelName) <span class="code-keyword">return</span> { ok: <span class="code-keyword">false</span>, errorKey: <span class="code-string">'error.noModelName'</span> };</span>
+<span class="code-line">  <span class="code-keyword">const</span> anthropic = s.provider === <span class="code-string">'anthropic'</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> apiBase = (stored.apiBase || (anthropic ? DEFAULT_ANTHROPIC_API_BASE : DEFAULT_API_BASE)).<span class="code-function">replace</span>(/\/+$/, <span class="code-string">''</span>);</span>
+<span class="code-line">  <span class="code-keyword">const</span> lang: Lang = s.language === <span class="code-string">'en'</span> ? <span class="code-string">'en'</span> : <span class="code-string">'zh'</span>;</span>
+<span class="code-line">  <span class="code-keyword">return</span> {</span>
+<span class="code-line">    ok: <span class="code-keyword">true</span>,</span>
+<span class="code-line">    value: { provider: anthropic ? anthropicProvider : openaiProvider, config: { apiKey: s.apiKey, apiBase }, model, lang },</span>
+<span class="code-line">  };</span>
+<span class="code-line">}</span>
+    </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这是「翻译官上岗前的准备」：先看用户把开关打到了哪一家。</p>
+              <p class="tl">同时去读两组设置 —— 一组是普通设置（服务商、密钥、模型名、语言），另一组是单独存的服务地址。</p>
+              <p class="tl">没有 <span class="term" data-definition="API 密钥就像门禁卡：服务端只认这张卡，不认人。填错了或过期，服务端就不理你。">API 密钥</span>就直接放弃，把错误码带回面板去显示（比如「还没填密钥」）。</p>
+              <p class="tl">模型名也必须有，否则没法告诉服务端「用哪个模型」。</p>
+              <p class="tl">用户选的是 Anthropic 吗？那就是另一套协议、另一个默认地址。</p>
+              <p class="tl">服务地址末尾多余的斜杠会被削掉 —— 不然拼出来是双斜杠，不少服务会直接报错。</p>
+              <p class="tl">语言只认英文和中文两种，其它一律当中文。</p>
+              <p class="tl">最后打包交给上层：哪位翻译官（provider）、密钥和地址、模型名、语言。</p>
+              <p class="tl">上层拿到这个包，就再也不用关心用户到底选了哪一家服务商。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pattern-cards stagger-children animate-in">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-actor-1)">🔌</div>
+            <h4 class="pattern-title">OpenAI 兼容协议</h4>
+            <p class="pattern-desc">一行 <span class="term" data-definition="JSON 是一种纯文本的数据格式，键值成对、用大括号包起来 —— 几乎所有 API 都在用它说话。">JSON</span> 递过去，一行 JSON 收回来；流式的时候用 <span class="term" data-definition="SSE（Server-Sent Events，服务器推送事件）是一种流式返回：服务端一边生成一边一小段一小段地吐给你，不用等全部写完。">SSE</span> 一段段推。几乎所有厂商都抄了它：DeepSeek、Ollama、vLLM、Ark 都是这一家。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-actor-3)">🧠</div>
+            <h4 class="pattern-title">Anthropic 原生协议</h4>
+            <p class="pattern-desc">消息是一个数组，内容拆成一块一块（content block），思考过程（thinking）是独立字段。结构更细，也更啰嗦，所以代码里专门写了一个 provider 来翻译。</p>
+          </div>
+        </div>
+
+        <p><strong>门牌号：</strong> <span class="term" data-definition="端点（endpoint）是服务上的一个具体地址，比如 /chat/completions 的意思就是「去这个门说话」。">端点</span>是怎么拼出来的？注意 apiBase 的约定。</p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <code class="badge-code">apiBase</code>
+            <span class="badge-desc">模型服务的「门牌号」 —— 按本项目约定<b>不带 /v1</b>，多写一个是最常见的坑</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">{apiBase}/chat/completions</code>
+            <span class="badge-desc">发对话请求的端点</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">{apiBase}/models</code>
+            <span class="badge-desc">拉模型列表的端点（设置页里那个下拉框就是它）</span>
+          </div>
+        </div>
+
+        <p>还有一件小事：网页原文、历史对话、你的提问，全都得塞进模型的<span class="term" data-definition="上下文窗口是模型一次能同时「看住」的字数上限 —— 超过它，内容就会被截断或直接报错。">上下文窗口</span>里。塞不下的时候，扩展会先把网页正文掐掉一部分再发 —— 这也是「上下文预算」这活儿存在的原因。</p>
+      </section>
+
+      <!-- ══════════════════ SCREEN 3 ══════════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">联网搜索：声明 ≠ 搜索</h2>
+
+        <p>联网搜索不是我们自己去翻网页，而是 <span class="term" data-definition="DeepSeek 的服务端自带一个搜索工具，能真的去查网页并给出引用。扩展只是「申请使用」它。">DeepSeek 服务端</span>自带的一个工具。我们只是在请求里「声明」它 —— 用不用，模型自己决定。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">/** DeepSeek's server-side web search tool — declaring it lets the model search; it does not make it search. */</span>
+<span class="code-line"><span class="code-keyword">export const</span> WEB_SEARCH_TOOL = { type: <span class="code-string">'deepseek_web_search'</span> } <span class="code-keyword">as const</span>;</span>
+<span class="code-line"></span>
+<span class="code-line">/**</span>
+<span class="code-line"> * F15: add the two messages that go with a web search declaration.</span>
+<span class="code-line"> * - the rule becomes its own system message right after the leading system</span>
+<span class="code-line"> *   messages (appending it to the article message would bury it under tens of</span>
+<span class="code-line"> *   thousands of characters);</span>
+<span class="code-line"> * - the `latest_reminder` goes directly before the LAST message, and only</span>
+<span class="code-line"> *   when that is the user message — the API rejects a reminder that is not</span>
+<span class="code-line"> *   immediately followed by one (400).</span>
+<span class="code-line"> */</span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">withWebSearch</span>(messages: WireMessage[], web: ChatRequest[<span class="code-string">'webSearch'</span>]): WireMessage[] {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!web) <span class="code-keyword">return</span> messages;</span>
+<span class="code-line">  <span class="code-keyword">const</span> out = [...messages];</span>
+<span class="code-line">  <span class="code-keyword">let</span> head = 0;</span>
+<span class="code-line">  <span class="code-keyword">while</span> (head &lt; out.length &amp;&amp; out[head].role === <span class="code-string">'system'</span>) head++;</span>
+<span class="code-line">  out.<span class="code-function">splice</span>(head, 0, { role: <span class="code-string">'system'</span>, content: web.rule });</span>
+<span class="code-line">  <span class="code-keyword">if</span> (out[out.length - 1]?.role === <span class="code-string">'user'</span>) out.<span class="code-function">splice</span>(out.length - 1, 0, { role: <span class="code-string">'latest_reminder'</span>, content: web.reminder });</span>
+<span class="code-line">  <span class="code-keyword">return</span> out;</span>
+<span class="code-line">}</span>
+    </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这一行就是「声明」本身：告诉服务端「我允许你用联网搜索这个工具」。注意，声明 ≠ 使用。</p>
+              <p class="tl">下面这个函数负责把搜索要带的<strong>两句话</strong>插进消息列表。</p>
+              <p class="tl">第一句是「规则」：它必须自己占一条 system 消息，插在开头那几条 system 之后 —— 要是塞进文章那条消息里，会被几万字的原文埋掉。</p>
+              <p class="tl">第二句是「今天是哪天」的提醒，它必须紧挨着<strong>最后一条用户消息</strong> —— 服务端只认这个位置，放错位置直接报 <span class="term" data-definition="400 是 HTTP 状态码里的「你这句话我没听懂」，通常是参数写错了或字段人家不认；401 则是「我不认识你」，多半是密钥没填或过期。">400</span>。</p>
+              <p class="tl">没开搜索就原样返回，一行都不改。</p>
+              <p class="tl">复制一份消息列表，不动原来的那份。</p>
+              <p class="tl">从头找第一条不是 system 的消息，记下它的位置。</p>
+              <p class="tl">把规则插在那个位置。</p>
+              <p class="tl">如果最后一条正好是用户提问，就在它前面插一句今天的日期。</p>
+              <p class="tl">返回新的消息列表，交给上层去发。</p>
+            </div>
+          </div>
+        </div>
+
+        <p><strong>一次联网搜索请求，其实是三样东西捆在一起走的。</strong></p>
+
+        <div class="step-cards stagger-children animate-in">
+          <div class="step-card animate-in">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>声明工具</strong>
+              <p>请求里带上 <code>tools</code>，模型才知道自己有这个工具可用</p>
+            </div>
+          </div>
+          <div class="step-card animate-in">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>附上规则</strong>
+              <p>一条独立的 system 消息，告诉模型「该查就查，别自己瞎猜」</p>
+            </div>
+          </div>
+          <div class="step-card animate-in">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>附上今天的日期</strong>
+              <p>一条 <code>latest_reminder</code>，紧挨最后一条用户消息 —— 少了它，模型不知道「今天」是哪天</p>
+            </div>
+          </div>
+        </div>
+
+        <p>实测更有意思：问「解释一下这篇文章讲了什么」，模型 5 次里 0 次去搜；问「最近有什么新政策」，5 次里 5 次去搜。所以这个开关默认是<strong>开着</strong>的 —— 搜索是常态，需要你手动关掉。</p>
+      </section>
+
+      <!-- ══════════════════ SCREEN 4 ══════════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">谁能调你的后台：一次「门卫检查」</h2>
+
+        <p>扩展的后台 <span class="term" data-definition="扩展的后台 worker 是一直待命的常驻脚本：面板关掉了它也在，谁有事它就上场。">worker</span> 是个热闹的小广场 —— 面板、网页里的脚本都往这儿递消息。所以第一件事是判断「<strong>你是谁</strong>」。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">senderKind</span>(sender: chrome.runtime.MessageSender | undefined): SenderKind {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!sender || sender.id !== chrome.runtime.id) <span class="code-keyword">return</span> <span class="code-string">'foreign'</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> url = sender.url ?? sender.origin ?? <span class="code-string">''</span>;</span>
+<span class="code-line">  <span class="code-keyword">return</span> url.<span class="code-function">startsWith</span>(`chrome-extension://${chrome.runtime.id}/`) ? <span class="code-string">'extension'</span> : <span class="code-string">'content'</span>;</span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">allowed</span>(audience: Audience, kind: SenderKind): boolean {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (kind === <span class="code-string">'foreign'</span>) <span class="code-keyword">return</span> <span class="code-keyword">false</span>;</span>
+<span class="code-line">  <span class="code-keyword">return</span> audience === <span class="code-string">'content'</span> || kind === <span class="code-string">'extension'</span>;</span>
+<span class="code-line">}</span>
+    </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">先看消息是谁发来的：那个扩展 id 必须等于「我自己」。</p>
+              <p class="tl">不是自己？直接判定成 foreign —— 一律不理。</p>
+              <p class="tl">是自己，再看它的网址前缀：<code>chrome-extension://</code> 开头，说明是扩展自己的页面（面板、设置页）。</p>
+              <p class="tl">否则就是 content —— 网页里那个内容脚本。</p>
+              <p class="tl">门卫规则第一条：foreign 一律拒绝。</p>
+              <p class="tl">第二条：标着「只给 content」的通道，扩展页面和网页脚本都能进；标着「只给 extension」的通道，只有扩展自己的页面能进。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">🚪</div>
+          <div class="callout-content">
+            <strong class="callout-title">这不是过度设计</strong>
+            <p>一个恶意网页可以给你的内容脚本发消息。如果路由不检查来源，它就能通过你的扩展去「拿模型列表」，甚至把你自己的 API 地址换掉（<span class="term" data-definition="SSRF（服务端请求伪造）是指攻击者骗你的服务器替他去访问别的地址 —— 你把地址交给第三方替你请求，就等于把门牌号交出去了。">SSRF</span> 类攻击）。一行 <code>sender.id !== chrome.runtime.id</code> 就是门卫。</p>
+          </div>
+        </div>
+
+        <p><strong>门卫还得有钥匙才开得了门。</strong> 下面是 <span class="term" data-definition="manifest.json 是扩展的身份证：名字、版本、要哪些权限全写在这儿，用户装扩展前会先看到这份清单。">manifest</span> 里声明的权限，每一条都是一次「你允许我做什么」的选择。</p>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <code class="badge-code">activeTab</code>
+            <span class="badge-desc">只在你点了扩展图标的那一刻，才允许碰这个标签页</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">sidePanel</code>
+            <span class="badge-desc">侧边栏 —— 你在网页右边看到的那条对话区</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">scripting</code>
+            <span class="badge-desc">往页面里注入脚本（老标签页没装上内容脚本时靠它补一刀）</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">storage</code>
+            <span class="badge-desc">存设置和缓存 —— 三个抽屉都归它管</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">tabs</code>
+            <span class="badge-desc">知道有哪些标签页、当前是哪个、刚跳转到哪</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">contextMenus</code>
+            <span class="badge-desc">右键菜单（比如「就选中这段提问」）</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">clipboardWrite</code>
+            <span class="badge-desc">写剪贴板 —— 分享图片、复制答案都要用（<span class="term" data-definition="剪贴板权限允许扩展把内容写进你电脑的复制缓冲区，用户按下 Ctrl+V 就能贴出去。">剪贴板权限</span>）</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">declarativeNetRequest…</code>
+            <span class="badge-desc">给指定网址临时加请求头 —— 播客功能那一条「会话级规则」靠它</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════ SCREEN 5 ══════════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">换个服务商就报 400？这个项目自己会「降级」</h2>
+
+        <p>同一个问题，换个服务商可能就报 <span class="term" data-definition="400 是 HTTP 状态码里的「你这句话我没听懂」，通常是参数写错了或字段人家不认；401 则是「我不认识你」，多半是密钥没填或过期。">400</span> —— 因为这个字段人家不支持。这个扩展不直接甩错误给你，而是自己「<strong>降级</strong>」：少发一个字段，再试一次。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">    <span class="code-keyword">let</span> attempt = <span class="code-function">build</span>();</span>
+<span class="code-line">    <span class="code-keyword">let</span> res = <span class="code-keyword">await</span> <span class="code-function">request</span>(config, attempt.body, signal);</span>
+<span class="code-line">    <span class="code-comment">// Downgrade loop: each retry drops one field the provider rejected.</span></span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">let</span> i = 0; !res.ok &amp;&amp; res.status === 400 &amp;&amp; i &lt; 2; i++) {</span>
+<span class="code-line">      <span class="code-keyword">const</span> msg = <span class="code-keyword">await</span> <span class="code-function">errorMessage</span>(res);</span>
+<span class="code-line">      <span class="code-keyword">const</span> field = <span class="code-function">rejectedField</span>(msg, attempt.sent);</span>
+<span class="code-line">      <span class="code-keyword">if</span> (!field) <span class="code-keyword">throw new</span> ProviderError(msg, res.status);</span>
+<span class="code-line">      <span class="code-function">markCapabilityIssue</span>(key, field);</span>
+<span class="code-line">      attempt = <span class="code-function">build</span>();</span>
+<span class="code-line">      res = <span class="code-keyword">await</span> <span class="code-function">request</span>(config, attempt.body, signal);</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!res.ok) <span class="code-keyword">throw new</span> ProviderError(<span class="code-keyword">await</span> <span class="code-function">errorMessage</span>(res), res.status);</span>
+    </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">先按我们认为服务商支持的方式，拼一个请求出来。</p>
+              <p class="tl">把它发出去。</p>
+              <p class="tl">如果对方说「这个字段我不认识」（400），而且我们还有得退，就进降级循环 —— 最多退两次。</p>
+              <p class="tl">读出错误信息，找出到底是哪个字段被拒了。</p>
+              <p class="tl">找不到具体字段？那就是真的坏了，直接把错误抛出去。</p>
+              <p class="tl">把「这个服务商不支持这个字段」记下来 —— 这就是<strong>能力记忆</strong>。</p>
+              <p class="tl">按新记忆重新拼一次请求（这次就不带那个字段了）。</p>
+              <p class="tl">再发一次。</p>
+              <p class="tl">循环走完还不行，才算真失败，把错误抛给上层。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">🧠</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么有些 AI 工具「第一次报错，第二次就好了」</strong>
+            <p>因为服务端记住了你。这份<span class="term" data-definition="能力降级：发现某个服务商不支持某个功能（字段）时，先把这个字段摘掉再试一次，而不是直接报错，并把结论记住下次不再发。">能力降级</span>的记忆存在本地，换台电脑就得重新试一遍 —— 因为记忆不跟着账号走。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════ SCREEN 6 ══════════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">语音这一层：TTS 的两件套</h2>
+
+        <p>文字转语音走的是火山引擎的 TTS 服务：<strong>App ID + 访问密钥</strong>两件套，按字符计费。有意思的是这两件套和模型密钥不住在同一个抽屉 —— 模型服务地址跟账号走，<span class="term" data-definition="密钥住在本机抽屉里（storage.local），不会跟着账号同步到别的电脑；普通设置（地址、模型名）才放在跟账号走的抽屉里。">密钥</span>只留在本机。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">callTTS</span>(text: string, port: chrome.runtime.Port): Promise&lt;void&gt; {</span>
+<span class="code-line">  <span class="code-keyword">const</span> config = <span class="code-keyword">await</span> <span class="code-function">readSettings</span>([<span class="code-string">'ttsAppId'</span>, <span class="code-string">'ttsAccessKey'</span>, <span class="code-string">'ttsResourceId'</span>, <span class="code-string">'ttsSpeaker'</span>]);</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!config.ttsAppId || !config.ttsAccessKey) { <span class="code-function">safePostMessage</span>(port, { type: <span class="code-string">'error'</span>, errorKey: <span class="code-string">'error.noTtsConfig'</span> }); <span class="code-keyword">return</span>; }</span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-keyword">const</span> response = <span class="code-keyword">await</span> <span class="code-function">fetch</span>(<span class="code-string">'https://openspeech.bytedance.com/api/v3/tts/unidirectional/sse'</span>, {</span>
+<span class="code-line">      method: <span class="code-string">'POST'</span>, headers: { <span class="code-string">'Content-Type'</span>: <span class="code-string">'application/json'</span>, <span class="code-string">'X-Api-App-Id'</span>: config.ttsAppId, <span class="code-string">'X-Api-Access-Key'</span>: config.ttsAccessKey, <span class="code-string">'X-Api-Resource-Id'</span>: resourceId },</span>
+<span class="code-line">      body: <span class="code-function">JSON.stringify</span>({ user: { uid: <span class="code-string">'chrome-ext'</span> }, req_params: { text, speaker, audio_params: { format: TTS_AUDIO_PARAMS.format, sample_rate: TTS_AUDIO_PARAMS.sampleRate }, additions: <span class="code-string">'{"disable_markdown_filter":true}'</span> } }),</span>
+<span class="code-line">      signal: controller.signal,</span>
+<span class="code-line">    });</span>
+    </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">读配置：App ID、访问密钥、资源 ID、音色。</p>
+              <p class="tl">两件套缺任何一个都不干，直接回一句「没配 TTS」给面板。</p>
+              <p class="tl">向火山引擎的 SSE 端点发请求 —— 服务端边合成边把音频一小段一小段送回来。</p>
+              <p class="tl"><span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>里带着三件套：App ID、访问密钥、资源 ID —— 服务端靠它们认人、认套餐。</p>
+              <p class="tl">请求体里是这次要念的文字、音色、音频格式和采样率（<span class="term" data-definition="采样率是声音每秒被记录多少次，单位 Hz —— 越高越接近原声，文件也越大。">采样率</span>）。</p>
+              <p class="tl">还有一个开关：别让服务端的 Markdown 过滤器动我们的标记。</p>
+            </div>
+          </div>
+        </div>
+
+        <p><strong>这一层的快递流程长这样：</strong></p>
+
+        <div class="flow-steps animate-in">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>面板把答案文本交给 worker</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p>worker 调 TTS 服务，音频一段段回来</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p>音频进 IndexedDB 缓存，播放器接力播</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════ SCREEN 7 ══════════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">播客功能为什么需要一个本地小服务器？</h2>
+
+        <p>播客功能要跟火山引擎的 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span> 说话，但浏览器有个规矩：扩展不能给 WebSocket 的握手随意加自定义<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>。解法是一条「<strong>会话级规则</strong>」—— 临时给那个网址注入 <code>X-Api-*</code> 头，用完就删。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export const</span> PODCAST_RULE_ID = 4201;</span>
+<span class="code-line"></span>
+<span class="code-line">    condition: { urlFilter: `|${PODCAST_WS_URL}`, resourceTypes: [<span class="code-string">'websocket'</span>], tabIds: [-1] },</span>
+<span class="code-line">  } <span class="code-keyword">as unknown as</span> chrome.declarativeNetRequest.Rule;</span>
+<span class="code-line">  <span class="code-keyword">await</span> chrome.declarativeNetRequest.<span class="code-function">updateSessionRules</span>({ removeRuleIds: [PODCAST_RULE_ID], addRules: [rule] });</span>
+    </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这条临时规则的编号是 4201 —— 固定编号，用完才能精确地删掉它。</p>
+              <p class="tl">它只对这一个网址生效，而且只拦 websocket 类型的请求。</p>
+              <p class="tl"><code>tabIds: [-1]</code> 的意思是「所有标签页」—— 包括没有标签页的 worker 自己发起的连接。</p>
+              <p class="tl">装规则：先把同编号的旧规则移除，再加上新规则。</p>
+              <p class="tl">这套规则只在当前这次浏览器会话里有效，关掉浏览器就没了 —— 这也是「会话级」的含义。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pattern-cards stagger-children animate-in">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-actor-2)">⚡</div>
+            <h4 class="pattern-title">直连模式（默认关闭）</h4>
+            <p class="pattern-desc">worker 自己开 WebSocket，靠那条会话级规则给握手注入 <code>X-Api-*</code> 头。省掉本地服务，但依赖浏览器允许改握手头 —— 不同版本浏览器表现未必一致。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-actor-5)">🖥️</div>
+            <h4 class="pattern-title">本地代理模式（默认）</h4>
+            <p class="pattern-desc">本机跑一个小 Node 服务（<code>127.0.0.1:3456</code>），由它去连 WebSocket 并加头。浏览器对本地服务发起的普通请求没有握手头的限制，最稳 —— 而且它只听本机，还会拒绝不是扩展发来的请求。</p>
+          </div>
+        </div>
+
+        <p><strong>直连失败会自动回退</strong>，你不用手动切模式：</p>
+
+        <div class="step-cards stagger-children animate-in">
+          <div class="step-card animate-in">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>先试直连</strong>
+              <p>worker 自己开 WebSocket，握手时靠刚装好的会话规则加头</p>
+            </div>
+          </div>
+          <div class="step-card animate-in">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>连不上就回退</strong>
+              <p>握手被拒、超时之类的失败，自动改走本地代理，并把那条规则删掉</p>
+            </div>
+          </div>
+          <div class="step-card animate-in">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>代理兜底</strong>
+              <p>本地代理连的是官方地址，拿到音频后原样送回 worker</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════════ SCREEN 8 ══════════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">小测验：外部这一层</h2>
+
+        <p>不用紧张，这不是考试 —— 三道题都是「你会怎么做」的场景题。选完点下面的按钮，看看自己踩在哪个坑里。</p>
+
+        <div class="quiz-container" id="quiz-module4">
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="正是这样。扩展把「这个服务商不认识 response_format」这件事记了下来（能力记忆），第二次拼请求时干脆不带上这个字段 —— 所以同样的问题第二次就好了。这份记忆存在本地，不跟着账号走。"
+               data-explanation-wrong="再想想：这次失败是服务端明确回了 400，说明它收到了请求、只是不认识其中一个字段。第一次失败本身就是一条情报 —— 记住它，下次少发一个字段就行。">
+            <h3 class="quiz-question">你把 API 地址换成公司的自建 vLLM，第一次请求回了个 400，说 “response_format unsupported”。你什么都没改，同样的请求第二次就成功了。为什么？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>vLLM 服务刚重启，第一次的请求被丢在半路上</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>扩展记住了“这个服务商不支持 response_format”，第二次干脆不发这个字段了</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>400 只是提醒，答案其实已经算好了，只是第一次没显示出来</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="对。senderKind() 先看发送方的扩展 id 是不是这个扩展自己 —— 不是就直接归为 foreign；allowed() 里 foreign 一律 return false，消息连 worker 的门都进不去。就算它伪装成 content 也不行：那个 id 对不上。"
+               data-explanation-wrong="注意一个前提：内容脚本确实属于网页，但它发出的消息仍然带着「我的扩展 id」。所以网页脚本能做到的是让扩展替他跑某些读操作（提取正文之类），却不能凭空变成扩展自己。你再想想门卫的第一行代码在检查什么。">
+            <h3 class="quiz-question">你打开一个陌生网站，它背后的脚本悄悄给你的扩展发了条消息，想借你的扩展去调模型列表接口。会发生什么？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>扩展会照办 —— 内容脚本本来就是网页的一部分，等于自己人</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>sw-router 判定它是 foreign 发送方，消息直接被丢弃</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>弹个窗问你“有个网页想用你的 API，允许吗？”</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="漂亮。这才是这个项目分层的意义：提示词是纯数据，放在 shared/prompts.ts；调用通道（completeChat，一次性、不流式的对话请求）已经写好了 —— 你只是换个提示词跑一次，不用碰协议层，也不用碰界面。新功能应该站在别人铺好的路上，而不是自己再修一条路。"
+               data-explanation-wrong="先问自己一句：翻译需要新的<b>协议能力</b>吗？不需要。那就不该动 providers/。而且在 content 脚本或面板组件里直接 fetch，等于把密钥暴露在页面能碰到的环境里 —— 密钥应该只在 worker 手里。">
+            <h3 class="quiz-question">你想加一个“把答案翻译成日语”的功能，最省事的位置是？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 background/providers/ 里再写一个 provider</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 shared/prompts.ts 里加一条提示词，然后在 worker 里用已有的 completeChat 跑一次</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 panel/components/ 里直接 fetch 模型接口</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>写进 content 脚本，让网页里直接翻译</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button class="quiz-check-btn" onclick="checkQuiz('quiz-module4')">看看我的选择</button>
+          <button class="quiz-reset-btn" onclick="resetQuiz('quiz-module4')">再想一次</button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</section>

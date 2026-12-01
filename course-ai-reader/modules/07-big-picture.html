@@ -1,0 +1,494 @@
+<section class="module" id="module-7" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <header class="module-header animate-in">
+      <span class="module-number">07</span>
+      <h1 class="module-title">全局图与施工须知</h1>
+      <p class="module-subtitle">看地图、认单行道，最后拿到那张能直接抄给 AI 的施工须知</p>
+    </header>
+
+    <div class="module-body">
+
+      <!-- ══════════ SCREEN 1 · 一张地图 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">一张地图：整件事的全貌</h2>
+        <p>前面六个模块是「逛街区」——你跟着一个个摊位看过去。这一模块给你一张完整的城市地图：路上有<span class="term" data-definition="只能朝一个方向行驶的路。这里每个目录之间的依赖方向都被机器钉死了，想逆行就直接报错。">单行道</span>，有施工围挡，还有一张「施工须知」。</p>
+        <p>先看全貌。下面每一块都能点，点一下就知道它负责什么。</p>
+
+        <div class="arch-diagram">
+          <div class="arch-zone arch-zone-browser">
+            <h4 class="arch-zone-label">浏览器里（三个互不相连的进程）</h4>
+            <div class="arch-component" data-desc="侧边栏：React 19 + zustand。state.ts 是内核，stores 是给 React 的门面，lib 是控制器，components 是皮。">
+              <div class="arch-icon">🧩</div>
+              <span>侧边栏 panel/</span>
+            </div>
+            <div class="arch-component" data-desc="内容脚本：读正文、切段落、划线高亮、批注气泡。它活在网页里，但只听后台的。">
+              <div class="arch-icon">📄</div>
+              <span>内容脚本 content/</span>
+            </div>
+            <div class="arch-component" data-desc="后台 worker：chat-runner 统一调度所有模型调用；providers/ 适配各家协议；sw-router 决定谁能调。">
+              <div class="arch-icon">⚙️</div>
+              <span>后台 worker background/</span>
+            </div>
+          </div>
+
+          <div class="arch-zone arch-zone-external">
+            <h4 class="arch-zone-label">浏览器外</h4>
+            <div class="arch-component" data-desc="模型 API、联网搜索、TTS 语音合成，以及本机跑的代理服务。这是这个扩展仅有的外部依赖。">
+              <div class="arch-icon">🌐</div>
+              <span>模型 / 搜索 / TTS / 本地代理</span>
+            </div>
+          </div>
+
+          <div class="arch-zone arch-zone-browser">
+            <h4 class="arch-zone-label">浏览器里（数据）</h4>
+            <div class="arch-component" data-desc="IndexedDB：浏览器自带的本地数据库，五张表存对话、划线、批注、翻译、TTS 音频缓存。">
+              <div class="arch-icon">🗄️</div>
+              <span>IndexedDB（5 张表）</span>
+            </div>
+            <div class="arch-component" data-desc="三块存储区：sync 跟着账号走，local 只留本机（密钥放这儿），session 关掉浏览器就没。">
+              <div class="arch-icon">🗄️</div>
+              <span>storage.sync / local / session</span>
+            </div>
+          </div>
+
+          <div class="arch-description" id="arch-desc">点任意一块，看它负责什么</div>
+        </div>
+
+        <p>三个「进程」（process，浏览器里各自独立、互相看不见的小环境）之间不能直接伸手，只能发消息。<span class="term" data-definition="React，一个用来搭界面的前端框架。这个扩展的侧边栏和设置页都是它写的。">React</span> 管界面，<span class="term" data-definition="zustand，一个很轻的状态管理库，专管「数据变了，界面跟着变」，界面不用自己盯着数据。">zustand</span> 管状态，<span class="term" data-definition="service worker，后台脚本：网页关了、标签页切走了它也还活着，负责发网络请求这种不能中断的活儿。">后台 worker</span> 负责对外说话，<span class="term" data-definition="IndexedDB，浏览器自带的本地数据库，容量大、离线可用，东西只留在你这台机器上。">IndexedDB</span> 和几块<span class="term" data-definition="存储区，浏览器分给扩展的三块地方：sync 跟账号同步，local 只留本机，session 关掉浏览器就清空。">存储区</span>负责记事。</p>
+
+        <div class="callout callout-accent">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">整个扩展没有一个后端服务器</strong>
+            <p>你装的这个「小🍐子」，全部代码都跑在<strong>你自己的浏览器</strong>里。唯一的外部依赖是模型 <span class="term" data-definition="API，程序跟程序之间的对话方式。你在设置里填的那个模型地址，就是这个扩展唯一要打交道的外人。">API</span> 和 TTS（text-to-speech，文字转语音）。</p>
+            <p>隐私上的含义很直接：文章内容只会发给你自己配的那个地址，别人看不到。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ SCREEN 2 · 单行道 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">单行道：层次规则就是交通法规</h2>
+        <p>每个文件夹这个<span class="term" data-definition="模块，一个能独立拿出来看的代码单元——在这个项目里通常就是一个文件夹里的一个职责。">模块</span>都有固定的行驶方向。<span class="term" data-definition="依赖，A 文件里用了 B 文件的东西，就说 A 依赖 B。方向错了，代码就跑不起来。">依赖</span>不是靠口头约定，而是写进一个配置文件，机器每次都查。</p>
+        <p>在这份规则里，<span class="term" data-definition="导入（import），在代码里把另一个文件拿过来用的写法。方向不对，规则就抓得到。">导入</span>（import）这个动作就是依赖本身——规则抓的正是「谁导入了谁」。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">const</span> <span class="code-keyword">layer</span> = (<span class="code-property">name</span>, <span class="code-keyword">from</span>, <span class="code-keyword">to</span>, <span class="code-property">comment</span>) <span class="code-operator">=&gt;</span> ({ <span class="code-property">name</span>, <span class="code-property">severity</span>: <span class="code-string">'error'</span>, <span class="code-property">comment</span>, <span class="code-keyword">from</span>: { <span class="code-property">path</span>: from }, <span class="code-keyword">to</span>: { <span class="code-property">path</span>: to } });</span>
+</code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这一行定义了一个小工具，名字叫 layer，意思是「层次规则」。你给它四样东西：规则名、谁出发、不许去哪、一句人话说明。</p>
+              <p class="tl">它吐出的是一条规则：severity 写死成 error——违反了就算失败，不给商量余地。</p>
+              <p class="tl">from 是「谁」，to 是「不许碰谁」；path 负责具体匹配哪些文件。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>真正的路规长这样。这份文件叫 <code>.dependency-cruiser.cjs</code>，跑一次 <code>npm run lint:deps</code> 就会执行。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">    <span class="code-keyword">layer</span>(<span class="code-function">'shared-is-a-leaf'</span>, <span class="code-string">'^src/shared/'</span>, <span class="code-string">'^src/(platform|panel|background|content|options)/'</span>,</span>
+<span class="code-line">      <span class="code-string">'shared/ is pure data + helpers usable from every context.'</span>),</span>
+<span class="code-line">    <span class="code-keyword">layer</span>(<span class="code-function">'platform-only-uses-shared'</span>, <span class="code-string">'^src/platform/'</span>, <span class="code-string">'^src/(panel|background|content|options)/'</span>,</span>
+<span class="code-line">      <span class="code-string">'platform/ wraps chrome.* for everyone; it must not know its callers.'</span>),</span>
+<span class="code-line">    <span class="code-keyword">layer</span>(<span class="code-function">'contexts-are-separate'</span>, <span class="code-string">'^src/(background|content)/'</span>, <span class="code-string">'^src/(panel|options)/'</span>,</span>
+<span class="code-line">      <span class="code-string">'The worker and content script are separate bundles; share code through shared/.'</span>),</span>
+<span class="code-line">    <span class="code-keyword">layer</span>(<span class="code-function">'panel-does-not-import-other-contexts'</span>, <span class="code-string">'^src/panel/'</span>, <span class="code-string">'^src/(background|content)/'</span>,</span>
+<span class="code-line">      <span class="code-string">'Talk to the worker / content script over messages, not imports.'</span>),</span>
+<span class="code-line">    <span class="code-keyword">layer</span>(<span class="code-function">'panel-state-below-everything'</span>, <span class="code-string">'^src/panel/state\\.ts$'</span>, <span class="code-string">'^src/panel/(lib|stores|hooks|components)/'</span>,</span>
+<span class="code-line">      <span class="code-string">'state.ts is the framework-free tab-state core; it sits under every panel layer.'</span>),</span>
+</code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">第一条：规则名 shared-is-a-leaf。从 src/shared/ 出发，不许去 platform/ panel/ background/ content/ options/ 任何一处。</p>
+              <p class="tl">人话版本：shared/ 是纯数据和工具，谁都能用；但它不能反过来去依赖那些用它的层。</p>
+              <p class="tl">第二条：platform/ 可以用 shared/，但不许回头去认识自己的调用者。</p>
+              <p class="tl">第三条：后台 worker 和内容脚本是各自独立打包的产物，想共享代码只能走 shared/。</p>
+              <p class="tl">第四条：侧边栏不许直接 import（导入，在代码里把另一个文件拿过来用）后台或内容脚本的代码——要跟它们说话，用消息。</p>
+              <p class="tl">第五条：panel/state.ts 是状态内核，它待在所有 panel 层之下；lib/stores/hooks/components 都能用它，它不能反过来用它们。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>每条规则里的路径都写成<span class="term" data-definition="正则表达式（regex），一种文字匹配模式，用来描述「哪些文件夹算在内」。这个项目的每条依赖规则就是一条正则。">正则表达式</span>（regex，一种「文字匹配模式」）——竖线是「或者」，尖括号是「这一串」。所以 <code>^src/(panel|background|content|options)/</code> 念出来就是：<em>src 下面、panel 或 background 或 content 或 options 这四个文件夹里的任何东西</em>。</p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-actor-1)">🍃</div>
+            <h4 class="pattern-title">shared/ 是叶子</h4>
+            <p class="pattern-desc">shared/ 里的东西谁都能用，但它不能反过来依赖 platform/panel/background/content/options。放错了就报 shared-is-a-leaf。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-actor-2)">🚧</div>
+            <h4 class="pattern-title">panel/ 不能 import background/ 或 content/</h4>
+            <p class="pattern-desc">侧边栏要跟后台说话，只能发消息，不能直接 import 它的代码——它们是两个独立打包的产物，压根不在同一个包里。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-actor-3)">🧱</div>
+            <h4 class="pattern-title">panel/state.ts 在所有 panel 层之下</h4>
+            <p class="pattern-desc">状态内核在最底下，lib/stores/hooks/components 都在它上面。内核不知道外面有谁，外面谁都能用它。</p>
+          </div>
+        </div>
+
+        <p>还有一条不限制目录、只限制方向的规矩：<span class="term" data-definition="循环依赖，A 用了 B、B 又用了 A。就像两个人互相扶着站起来，谁也起不来——这种 bug 只在运行时才炸。">循环依赖</span>（circular dependency）一律算错。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">    {</span>
+<span class="code-line">      <span class="code-property">name</span>: <span class="code-function">'no-circular'</span>,</span>
+<span class="code-line">      <span class="code-property">severity</span>: <span class="code-string">'error'</span>,</span>
+<span class="code-line">      <span class="code-property">comment</span>: <span class="code-string">'Import cycles make init order and mocking fragile.'</span>,</span>
+<span class="code-line">      <span class="code-keyword">from</span>: {},</span>
+<span class="code-line">      <span class="code-keyword">to</span>: { <span class="code-property">circular</span>: <span class="code-keyword">true</span> },</span>
+<span class="code-line">    },</span>
+</code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这条不是限制目录，而是限制方向：A 导入 B、B 又导入 A，这种循环直接算错。</p>
+              <p class="tl">from 留空，意思是「所有文件都查」；to 里的 circular: true 表示「只查循环依赖」。</p>
+              <p class="tl">理由写在注释里：循环会让初始化顺序和测试替身变脆——这种 bug 只在运行时才炸。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-icon">🤖</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么 AI 特别需要这道护栏</strong>
+            <p>AI 很爱「就近放代码」。它会在 components 里顺手 import 一个 lib 的函数，几次之后就会攒出 A→B→A 的循环，运行时才炸。</p>
+            <p>有了这道护栏，AI 的错误在 3 秒内就被机器抓住，你可以直接说「依赖检查报错了，按规则改」——而不是自己去翻三层调用栈找 A。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ SCREEN 3 · 施工围挡 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">施工围挡：被测试钉死的行为</h2>
+        <p>路修好了还得立围挡：这里不能停、这里要绕行。测试（把「必须一直这样」的行为用代码钉住，谁改坏了机器立刻喊）就是这个项目的围挡。</p>
+
+        <div class="icon-rows">
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-actor-1)">🧪</div>
+            <div>
+              <strong>Vitest + jsdom</strong>
+              <p><span class="term" data-definition="Vitest，这个项目用的测试框架，负责发现并运行测试文件。">Vitest</span> 是跑测试的工具（测试框架）；jsdom 是假浏览器环境。合起来，让<span class="term" data-definition="单元测试，只测一小块逻辑、不跑整个应用的测试，快得很，是每次提交都跑的主力。">单元测试</span>能跑在没有浏览器的机器上。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-actor-2)">🎭</div>
+            <div>
+              <strong>tests/helpers/chrome-mock.js</strong>
+              <p>一个可编程的假浏览器 API，测试里直接 stub（把真东西换成假货）掉 chrome.*，不用真开浏览器。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-actor-3)">🔌</div>
+            <div>
+              <strong>tests/platform/</strong>
+              <p>platform 层单独测，因为它是这个项目里唯一碰 chrome.* 的地方——它要是歪了，后面全歪。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-actor-4)">📊</div>
+            <div>
+              <strong>覆盖率阈值</strong>
+              <p><span class="term" data-definition="覆盖率（coverage），有多少代码真的被测试跑到了。太低说明有一大片逻辑没人验证过。">覆盖率</span>（coverage）lines 55 / functions 50 / branches 45 / statements 52。低于这条线，测试任务直接失败。</p>
+            </div>
+          </div>
+          <div class="icon-row">
+            <div class="icon-circle" style="background: var(--color-actor-5)">🎙️</div>
+            <div>
+              <strong>tests/fixtures/web-search/deep-search.sse</strong>
+              <p>一段真实录下来的 API 响应，用来回放测试——测试的不是「我觉得对」，而是「线上真的长这样」。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>这些测试挂在 <span class="term" data-definition="CI，持续集成：每次有人提交代码，就自动在服务器上把检查和测试跑一遍，不通过就不许合进去。">CI</span>（持续集成，每次提交代码自动跑一遍全套检查）上，挂了就不许合进主干。</p>
+
+        <div class="callout callout-info">
+          <div class="callout-icon">🎙️</div>
+          <div class="callout-content">
+            <strong class="callout-title">录一段真的，比写十段假的有用</strong>
+            <p>那个 SSE 样本是 2026-11-23 从线上 API 抓的。它抓到了三件文档里没写的事：</p>
+          </div>
+        </div>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-actor-3)">🔀</div>
+            <h4 class="pattern-title">完成事件会乱序到达</h4>
+            <p class="pattern-desc">你以为「搜索开始 → 搜索结束 → 出答案」按顺序来？真实流里不是。照着自己想的形状写代码，一上线就崩。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-actor-4)">🔗</div>
+            <h4 class="pattern-title">三个来源可以共用一个引用区间</h4>
+            <p class="pattern-desc">你以为「一个编号 ↔ 一个来源」？真实情况是一段文字可以同时挂在好几个来源下，一对一的设计当场翻车。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-actor-5)">🔚</div>
+            <h4 class="pattern-title">每个引用都在句号之前结束</h4>
+            <p class="pattern-desc">标点位置的细节。猜是猜不出来的，只有把真实响应录下来反复回放，才会浮出来。</p>
+          </div>
+        </div>
+
+        <p>所以下次你想给 AI 派活，先问一句：<em>「这段行为有没有被测试钉住？没有的话先补一条测试。」</em></p>
+      </section>
+
+      <!-- ══════════ SCREEN 4 · 两段式构建 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">怎么造出能装的扩展：两段式构建</h2>
+        <p>Chrome 扩展有两类文件：一类是网页（侧边栏、设置页），一类是脚本（内容脚本、后台 worker）。Chrome 对它们的打包格式要求不一样，所以这个项目用了两段式构建。</p>
+
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>Vite 打包两个网页<br>（侧边栏 + 设置页）</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p>Rollup 打包两个脚本<br>（内容脚本 + worker）</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p>public/ 原样拷进 dist/<br>（manifest、图标）</p>
+          </div>
+        </div>
+
+        <p>产物都在 <code>dist/</code> 里：第一段交出 <code>dist/assets/</code> 下的网页和分块，第二段交出 <code>dist/content.js</code> 和 <code>dist/background.js</code> 两个独立脚本。</p>
+
+        <p>第二段为什么要单独用 Rollup？因为 Chrome 不允许内容脚本和后台 worker 用 <span class="term" data-definition="ES 模块，浏览器的新式 import/export 写法。但内容脚本和后台 worker 不许用它——所以这个项目才要绕一圈。">ES 模块</span>（import/export 那种写法）。它俩必须打成 <span class="term" data-definition="IIFE，立即执行函数：把整个脚本包成一个函数立刻跑掉，产物自给自足，不依赖任何外部模块。">IIFE</span>。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export const</span> <span class="code-property">IIFE_ENTRIES</span> <span class="code-operator">=</span> [</span>
+<span class="code-line">  { <span class="code-property">input</span>: <span class="code-string">'src/content/index.ts'</span>, <span class="code-property">name</span>: <span class="code-string">'content'</span> },</span>
+<span class="code-line">  { <span class="code-property">input</span>: <span class="code-string">'src/background/service-worker.ts'</span>, <span class="code-property">name</span>: <span class="code-string">'background'</span> },</span>
+<span class="code-line">];</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">return</span> {</span>
+<span class="code-line">    <span class="code-property">file</span>: <span class="code-function">resolve</span>(ROOT, <span class="code-string">`${DIST_DIR}/${name}.js`</span>),</span>
+<span class="code-line">    <span class="code-property">format</span>: <span class="code-string">'iife'</span>,</span>
+<span class="code-line">    <span class="code-comment">// Dependencies with dynamic import() (e.g. @anthropic-ai/sdk) would</span></span>
+<span class="code-line">    <span class="code-comment">// otherwise need code splitting, which IIFE output cannot do.</span></span>
+<span class="code-line">    <span class="code-property">inlineDynamicImports</span>: <span class="code-keyword">true</span>,</span>
+<span class="code-line">    <span class="code-property">sourcemap</span>: dev <span class="code-operator">?</span> <span class="code-string">'inline'</span> <span class="code-operator">:</span> <span class="code-keyword">false</span>,</span>
+<span class="code-line">  };</span>
+</code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">IIFE_ENTRIES 是一张清单：要做两个自给自足的脚本，一个来自内容脚本，一个来自后台 worker。</p>
+              <p class="tl">每个条目只说两件事：从哪个源文件来，叫什么名字——名字直接决定输出文件叫什么。</p>
+              <p class="tl">（上面是清单，下面是输出长什么样。）iifeOutput 决定文件落到 dist/ 下的哪个名字。</p>
+              <p class="tl">format: 'iife' —— 整个脚本包成一个立即执行的函数，产物不依赖任何外部模块。</p>
+              <p class="tl">inlineDynamicImports: true —— <span class="term" data-definition="动态 import，运行到那一行才去加载的 import。在 IIFE 里没法拆包，只能全部塞进同一个文件。">动态 import</span> 在 IIFE 里没法拆包，只能全部塞进同一个文件；注释里点名 @anthropic-ai/sdk 就是在说这件事。</p>
+              <p class="tl">sourcemap（原始代码和打包后代码的对照表，调试用）看是不是开发模式：开发时内嵌，正式构建不发。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>IIFE 说白了就是「立即执行函数」：整个文件被包成一个自给自足的函数，挂在全局对象上，谁也不欠谁。再看第一段构建，那里也藏着一个坑。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-comment">// Vite empties outDir on EVERY watch rebuild, which would delete those</span></span>
+<span class="code-line"><span class="code-comment">// bundles — so only empty it for one-shot builds.</span></span>
+<span class="code-line"><span class="code-keyword">const</span> <span class="code-property">isWatch</span> <span class="code-operator">=</span> process.argv.<span class="code-function">includes</span>(<span class="code-string">'--watch'</span>) <span class="code-operator">||</span> process.argv.<span class="code-function">includes</span>(<span class="code-string">'-w'</span>);</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">// DIST_DIR overrides the output directory (absolute path, e.g. a Windows</span></span>
+<span class="code-line"><span class="code-comment">// drive mount so the unpacked extension survives WSL being shut down).</span></span>
+<span class="code-line"><span class="code-keyword">const</span> <span class="code-property">outDir</span> <span class="code-operator">=</span> process.env.<span class="code-property">DIST_DIR</span> <span class="code-operator">||</span> <span class="code-string">'dist'</span>;</span>
+</code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">前面两行注释交代了一个坑：Vite 每次监听重建都会清空输出目录，那样会把另一段构建的产物删掉。</p>
+              <p class="tl">所以先判断现在是不是监听模式（命令里带 --watch 或 -w）。</p>
+              <p class="tl">只有一次性构建才清空目录。</p>
+              <p class="tl">outDir 是输出目录，可以用环境变量 DIST_DIR 改掉。</p>
+              <p class="tl">注释给了真实用法：改成一个 Windows 盘挂载路径，这样 WSL 一关机，扩展还留在 Windows 那头。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">装错了目录</strong>
+            <p>要装的是 <code>dist/</code>（构建产物），不是项目根目录。装错了的现象很典型：页面空白，什么都没有。</p>
+            <p>开发时在 Windows 那边装，用 <code>npm run build:win</code> —— 它把产物直接写进 Windows 盘，WSL 关了也不影响。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ SCREEN 5 · 施工须知 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">施工须知：以后你这样指挥 AI</h2>
+        <p>前面那些规则，最终都是为了让你能对 AI 说一句清楚的话。下面六条是可以直接抄走的施工须知，每条后面都写了它为什么有效。</p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-actor-1)">🧩</div>
+            <h4 class="pattern-title">逻辑、界面、平台分开放</h4>
+            <p class="pattern-desc">说：「改 X 功能时，逻辑放在 <code>panel/lib/</code>，UI 放在 <code>panel/components/</code>，碰 <code>chrome.*</code> 的代码放在 <code>platform/</code>。」<br>为什么有效：这三个目录的依赖方向是单向的，放错地方 lint:deps 当场报错，你不用再去 review 每一次 import。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-actor-2)">📝</div>
+            <h4 class="pattern-title">提示词只进 prompts.ts</h4>
+            <p class="pattern-desc">说：「所有 LLM 提示词写进 <code>src/shared/prompts.ts</code>，不要在组件里写中文字符串。」<br>为什么有效：有一个测试会拦你——<code>tests/shared/no-inline-prompts.test.ts</code> 在构建时报错。提示词集中一处，改一次全局生效。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-actor-3)">🌐</div>
+            <h4 class="pattern-title">模型调用走 chat-runner</h4>
+            <p class="pattern-desc">说：「所有模型调用走 <code>background/chat-runner.ts</code> 的 <code>streamToPort</code> / <code>completeChat</code>，不要自己 fetch。」<br>为什么有效：自动重试、空闲看门狗、用量统计全挂在这条路上。绕过去，这些能力就一起没了。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-actor-4)">🔔</div>
+            <h4 class="pattern-title">改完状态要 bump</h4>
+            <p class="pattern-desc">说：「改动状态时调 <code>useTabsStore.getState().bump()</code>，不要直接改 <code>TabState</code> 对象然后指望界面刷新。」<br>为什么有效：界面订阅的是一个版本号，不是对象本身。不 bump，界面根本不知道你改过——这类 bug 特别难查。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-actor-5)">🔑</div>
+            <h4 class="pattern-title">配置项进 settings.ts</h4>
+            <p class="pattern-desc">说：「新的配置项加到 <code>platform/settings.ts</code> 的 <code>Settings</code> + <code>SETTING_DEFAULTS</code>，<span class="term" data-definition="密钥（secret），密码、API Key 这类不能外传的东西。它们存在不跟账号同步的本地存储区。">密钥</span>加进 <code>SECRET_KEYS</code>。」<br>为什么有效：这样密钥会落进不跟账号同步的本地存储区，普通设置才跟着账号走——一条规则管住两种数据。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-actor-3)">🧪</div>
+            <h4 class="pattern-title">改完先过三道关</h4>
+            <p class="pattern-desc">说：「改完跑 <code>npx tsc --noEmit &amp;&amp; npm run lint &amp;&amp; npm run test</code>。」<br>为什么有效：类型检查抓形状错误（字段名拼错、类型不对），lint 抓依赖越界和循环，测试抓行为变化。三道关全是机器守的，不靠人记。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">一句话总结这个项目的工程观</strong>
+            <p>「所有跨边界的约定，都写进类型、测试或配置里，让机器来守，不靠人记。」</p>
+            <p>这是你能从这套代码里学到的、最值钱的一条——它对你的项目一样成立。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ SCREEN 6 · 终极测验 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">终极测验：如果你是这个项目的新同事</h2>
+        <p>三道题，都是真实会遇到的场景。慢慢想——这里不比分数，只比你想得对不对。</p>
+
+        <div class="quiz-container" id="quiz-module7">
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="两处都踩线了。panel/ 不许 import background/——那是独立打包的产物，只能发消息；而从 panel/ 直接 fetch 又绕过了 platform/ 这个唯一碰 chrome.* 的地方。token 数其实已经在 TabState 里躺着——finish.usage，不用再绕一圈去问 worker。"
+               data-explanation-wrong="先分清两条不同的规矩：往别的目录 import 是层次问题（panel-does-not-import-other-contexts），自己 fetch 是平台层被绕过的问题。修法不是复制文件、也不是放宽规则，而是让 platform/ 提供下载 helper，并从 TabState 里读已经有的 finish.usage。">
+            <h3 class="quiz-question">你让 AI 加一个功能：把当前对话导出为纯文本文件。AI 把 fetch 写在了 panel/components/chat/AnswerActions.tsx 里，而且它想从 src/background/usage.ts 导一个函数来算 token 数。你怎么回？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>先让它跑起来再说，能用就行，位置以后再整理</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>两处都违反规则：让 platform/ 加一个下载 helper；token 数直接从 TabState 里已有的 finish.usage 读</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 usage.ts 复制一份到 panel/ 里，改成 panel 自己的版本</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>让 AnswerActions.tsx 直接 import background/usage.ts，把这条依赖规则放宽一点</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-a"
+               data-explanation-right="规则名里的 other contexts 指的就是 background/ 和 content/。它们是各自独立打包的产物，panel/ 只能通过 chrome.runtime 消息跟它们对话，不能直接 import。修法就是把 import 换成一条消息。"
+               data-explanation-wrong="注意规则名要对得上：shared/ 是被允许的（shared-is-a-leaf 说的是 shared 不能反向依赖别人）；content/ 反过来引 panel/ 会报另一条规则 contexts-are-separate。至于把规则注释掉——那是把围挡拆了，下次没人拦得住你。">
+            <h3 class="quiz-question">AI 报告：「npm run lint:deps 报 panel-does-not-import-other-contexts」。最可能的原因和正确修法是？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>panel/ 里 import 了 background/ 或 content/ 的东西；改成用 chrome.runtime 发消息</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>panel/ 里 import 了 shared/ 的东西；把 shared/ 挪进 panel/ 目录下</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>content/ 里 import 了 panel/ 的东西；删掉 content/ 的那一行</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>这条依赖规则太严格了；把它从配置文件里注释掉</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="因为流式朗读和批量下载共用同一个分段规则，缓存键是按分段算的。改一处，两条路的缓存全废，而且「听着还行」，测试不一定抓得到——这就是最阴险的改动。"
+               data-explanation-wrong="这三种的后果都比较显眼：主题颜色是纯展示层；提示词更口语化最多让答案风格变了，你一眼能看出来；存储区换了顶多影响同步，不会悄悄改变「读起来对不对」。真正难发现的是那种「结果看着没差别，但内部全变了」的改动。">
+            <h3 class="quiz-question">下面四个改动里，哪一个最可能破坏现有行为、而且最难被发现？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>改一下主题颜色</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把 TTS 的分段规则从贪心前缀换成按句号切</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把提示词改得更口语一些</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把存储区从 sync 换成 local</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button class="quiz-check-btn" onclick="checkQuiz('quiz-module7')">检查答案</button>
+          <button class="quiz-reset-btn" onclick="resetQuiz('quiz-module7')">再试一次</button>
+        </div>
+
+        <p>地图你会看了，路规你也认了，围挡是机器在守。剩下的就一件事：把上面那六条施工须知抄进你给 AI 的指令模板里。</p>
+        <p>下一次你要改这个扩展，就不是「帮我加个功能」，而是「按这份施工须知开工」——一次改对，不用返工。</p>
+      </section>
+
+    </div>
+  </div>
+</section>

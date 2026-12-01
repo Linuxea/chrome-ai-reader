@@ -1,0 +1,799 @@
+<section class="module" id="module-6" style="background: var(--color-bg)">
+  <div class="module-content">
+    <header class="module-header animate-in">
+      <span class="module-number">06</span>
+      <h1 class="module-title">坏掉的时候 · 急诊室分诊图</h1>
+      <p class="module-subtitle">前面五个模块讲它怎么跑，这一模块讲它怎么坏——而且几乎每一个 bug 都不是「写错了」，是「没想到 Chrome 会这样」。</p>
+    </header>
+
+    <div class="module-body">
+
+      <!-- ─────────── SCREEN 1 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">分诊表：症状 → 去哪查</h2>
+
+        <p>程序出 bug 的第一件事不是修，是<span class="term" data-definition="分诊（triage）——急诊室里病人一进门先分类：头痛挂脑科，腹痛挂消化科。先判断「该去哪个科」，再找医生，效率最高。">分诊（triage）</span>。这个项目也有自己的分诊表：一个症状，对应一个子系统。</p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-actor-1)">🚦</div>
+            <h4 class="pattern-title">点了发送，完全没反应，也没报错</h4>
+            <p class="pattern-desc">去 <code>panel/lib/send.ts</code> 的 <code>submit()</code> 看<span class="term" data-definition="守门链（guard chain）——一串提前返回的检查，像快递件的安检。任何一道不过就原地退回，不报错、不动作。">守门链（guard chain）</span>。多半是 <code>isGenerating</code> 这个<span class="term" data-definition="标志（flag）——一个只记「是 / 否」的小标记，比如「正在生成中 = true」。它常被存起来，跨页面存活。">标志（flag）</span>卡住没清。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-actor-2)">🛑</div>
+            <h4 class="pattern-title">答案出来一半就停了</h4>
+            <p class="pattern-desc">去 <code>panel/lib/stream-controller.ts</code> 的 <code>finalize()</code>，看这次结束的 outcome 是 <code>aborted</code>（被人按停）还是 <code>disconnected</code>（后台那头没了）。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-actor-3)">🔒</div>
+            <h4 class="pattern-title">界面卡在「正在生成」，怎么点都没用</h4>
+            <p class="pattern-desc">去 <code>panel/state.ts</code> 看 <code>isGenerating</code> 标志，加上 <code>panel/lib/sync.ts</code> 的自愈逻辑（它负责在必要时把这个标志放下来）。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-4)">
+            <div class="pattern-icon" style="background: var(--color-actor-4)">🔔</div>
+            <h4 class="pattern-title">改了数据，界面不刷新</h4>
+            <p class="pattern-desc">去 <code>panel/stores/tabs-store.ts</code> 找 <code>bump()</code>。忘了敲这口钟，<span class="term" data-definition="React——一个用来做网页界面的库。它有个规矩：界面是数据的函数，数据变了它才重画，所以它怎么「知道」数据变了非常关键。">React</span>根本不知道数据变了。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-actor-5)">📍</div>
+            <h4 class="pattern-title">引用角标指错位置</h4>
+            <p class="pattern-desc">去 <code>shared/web-search.ts</code> 的 <code>insertCitationMarkers()</code>。角标位置是按字符的<span class="term" data-definition="码位（code point）——Unicode 里的一个字符单位。中文和 emoji 在 UTF-8 里占多个字节，按字节算位置就会错位，所以这里按码位算。">码位</span>换算的，差一个单位就指错一段。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-actor-1)">🔊</div>
+            <h4 class="pattern-title">语音没声音 / 跳段</h4>
+            <p class="pattern-desc">去 <code>panel/lib/tts/player.ts</code>，看 WebAudio 的排期与解码。这一层重写过一次，原因后面讲。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-actor-2)">🖼️</div>
+            <h4 class="pattern-title">分享图片是空白的</h4>
+            <p class="pattern-desc">去 <code>panel/lib/share-image.ts</code>：两种可能——<span class="term" data-definition="画布污染（canvas tainting）——浏览器认为画布里可能混进了外部来源的像素，于是禁止你把这块画布读出来（比如导出成图片）。">画布污染</span>会直接报错，残留样式则一声不吭。</p>
+          </div>
+
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-3)">
+            <div class="pattern-icon" style="background: var(--color-actor-3)">⌨️</div>
+            <h4 class="pattern-title">中文打字按回车就把消息发出去了</h4>
+            <p class="pattern-desc">去 <code>panel/components/composer/Composer.tsx</code>。这是<span class="term" data-definition="输入法（IME）——中文、日文这类语言用拼音/假名逐字组词的系统。打字过程中处于「合成中」状态，此时按回车是在选词，不是发送。">输入法（IME）</span>没被正确识别。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-icon">🧭</div>
+          <div class="callout-content">
+            <strong class="callout-title">分诊的顺序</strong>
+            <p>先问「这个症状出现在哪个页面」，再问「是数据问题还是显示问题」。数据问题看 <code>state.ts</code> / <code>history-ops.ts</code>，显示问题看 <code>stores/</code> / <code>components/</code>。分错科室比查错 bug 费时间得多。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SCREEN 2 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">陷阱一：自己断开自己，不会有人通知你</h2>
+
+        <p>侧边栏和后台 worker 之间靠一个<span class="term" data-definition="端口（port）——扩展内部的一条长连接通道。答案能一块一块往回传，靠的就是它一直连着。">端口（port）</span>连着。端口有个 <code>onDisconnect</code> <span class="term" data-definition="回调（callback）——你把一段代码的联系方式留给别人，事情发生了他们再来叫你。像留了个电话号码。">回调（callback）</span>，很多人以为「端口断了它就会响」。</p>
+
+        <div class="step-cards stagger-children">
+          <div class="step-card animate-in">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>症状</strong>
+              <p>按了「停止」，界面一直转圈，什么都不发生。</p>
+            </div>
+          </div>
+          <div class="step-card animate-in">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>原因</strong>
+              <p>收尾逻辑在等一个「断开」事件——而这个事件永远不会来。</p>
+            </div>
+          </div>
+          <div class="step-card animate-in">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>修法</strong>
+              <p>不等事件，直接自己调 <code>finalize({ kind: 'aborted' })</code> 把这一轮收掉。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">/**</span>
+<span class="code-line"> * Abort the active generation for `tabId`. Finalizes directly: a port's own</span>
+<span class="code-line"> * onDisconnect does not fire for a disconnect() it initiated (only the</span>
+<span class="code-line"> * service worker's end sees it), so the panel must not wait for that event.</span>
+<span class="code-line"> */</span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">abortGeneration</span>(tabId: <span class="code-number">number</span>): <span class="code-keyword">void</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> stream <span class="code-operator">=</span> <span class="code-function">_activeStreams.get</span>(tabId);</span>
+<span class="code-line">  <span class="code-keyword">if</span> (stream) {</span>
+<span class="code-line">    <span class="code-function">stream.abort</span>();</span>
+<span class="code-line">  } <span class="code-keyword">else if</span> (<span class="code-function">core.getStateForTab</span>(tabId)<span class="code-operator">?</span>.<span class="code-property">isGenerating</span>) {</span>
+<span class="code-line">    <span class="code-function">_pendingAborts.add</span>(tabId);</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span>
+<span class="code-line"></span>
+<span class="code-line">/** Consume a Stop that was pressed before the stream opened. */</span>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">takePendingAbort</span>(tabId: <span class="code-number">number</span>): <span class="code-keyword">boolean</span> {</span>
+<span class="code-line">  <span class="code-operator">return</span> <span class="code-function">_pendingAborts.delete</span>(tabId);</span>
+<span class="code-line">}</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这段注释先立了个规矩：中止一次生成时，我们不等「断开」事件，直接自己收尾。</p>
+              <p class="tl">因为端口自己发起的断开，不会触发它自己的 <code>onDisconnect</code> 回调——只有后台<span class="term" data-definition="后台 worker（service worker）——浏览器在后台常驻的脚本，不属于任何网页。扩展用它做跨网页的活儿：转发请求、读设置、存数据。">worker</span>那一头能看见断开。</p>
+              <p class="tl"><code>abortGeneration</code>：中止某个标签页正在进行的生成。</p>
+              <p class="tl">先看看这个标签页有没有正在跑的流。</p>
+              <p class="tl">有流：直接掐断它。</p>
+              <p class="tl">没有流，但状态里还挂着 <code>isGenerating</code>（说明流正要开还没开）：把「待中止」记下来。</p>
+              <p class="tl">用户按「停止」时，流可能还没打开——那笔账记在这里，等流开起来再取走。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">  <span class="code-comment">// Fires only when the service worker's end goes away — never for our own</span></span>
+<span class="code-line">  <span class="code-comment">// disconnect() (see abortGeneration).</span></span>
+<span class="code-line">  port.<span class="code-property">onDisconnect</span>.<span class="code-function">addListener</span>(() <span class="code-operator">=&gt;</span> <span class="code-function">finalize</span>({ kind: <span class="code-string">'disconnected'</span> }));</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">注释先说清：这条回调只有后台 worker 那头消失时才会响，我们自己断开它不会响（见 <code>abortGeneration</code>）。</p>
+              <p class="tl">所以对端真的走了，才调 <code>finalize</code> 收尾，outcome 标成 <code>disconnected</code>。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">这是浏览器 API 的「反直觉」，不是 bug</strong>
+            <p>文档写的是「当端口断开时触发」，很多人默认理解成「我断开也会触发」。AI 写这类代码时几乎必错——所以这种地方必须写注释提醒后来的人：<code>finalize()</code> 是<span class="term" data-definition="幂等（idempotent）——同一个收尾函数被调用几次，效果都跟调用一次一样。哪怕两条结束路径撞在一起，也不会重复收尾。">幂等（idempotent）</span>的，谁先到谁算。补一句：这里的「收尾」最终由 <code>finalize()</code> 统一完成——done / 报错 / 用户停止 / 后台消失，四条路都汇到它那里。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SCREEN 3 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">陷阱二：这个标志到底属于谁？</h2>
+
+        <p><code>isGenerating</code> 是一把锁：「这个对话正忙，别插队」。它住在 <code>chrome.storage.session</code> 里，所以能活过面板关闭、跨页面共享。但正在跑的活儿会随面板一起死——标志还在，活已经没了。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">/**</span>
+<span class="code-line"> * State restored from chrome.storage.session outlives the panel that wrote</span>
+<span class="code-line"> * it, but in-flight work does not: a generation / podcast stream dies with</span>
+<span class="code-line"> * the panel. Restoring those flags as `true` used to leave the tab stuck</span>
+<span class="code-line"> * (every send silently ignored) until the user switched tabs.</span>
+<span class="code-line"> */</span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">restoreTabState</span>(stored: TabState <span class="code-operator">|</span> <span class="code-keyword">undefined</span>): TabState {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (!stored) <span class="code-keyword">return</span> <span class="code-function">createFreshTabState</span>();</span>
+<span class="code-line">  <span class="code-function">ensureMessageIds</span>(stored.conversationHistory <span class="code-operator">??</span> []);</span>
+<span class="code-line">  <span class="code-keyword">return</span> {</span>
+<span class="code-line">    <span class="code-operator">...</span>stored,</span>
+<span class="code-line">    <span class="code-property">isGenerating</span>: <span class="code-keyword">false</span>,</span>
+<span class="code-line">    <span class="code-property">isPodcastGenerating</span>: <span class="code-keyword">false</span>,</span>
+<span class="code-line">    <span class="code-comment">// A quiz stream dies with the panel that started it — never restore the</span></span>
+<span class="code-line">    <span class="code-comment">// in-flight flag (same trap as isGenerating above).</span></span>
+<span class="code-line">    <span class="code-property">quizSession</span>: stored.quizSession ? { <span class="code-operator">...</span>stored.quizSession, <span class="code-property">generating</span>: <span class="code-keyword">false</span> } : <span class="code-keyword">undefined</span>,</span>
+<span class="code-line">  };</span>
+<span class="code-line">}</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">注释：从 <code>chrome.storage.session</code> 恢复出来的状态，比写下它的那个面板活得久；</p>
+              <p class="tl">但正在跑的活儿不会——生成流、播客流都会随面板一起死。</p>
+              <p class="tl">以前把这些标志恢复成 <code>true</code>，结果标签页就永久卡住（每次发消息都被<span class="term" data-definition="静默忽略（silently ignored）——不报错、不提示，就是什么都不发生。最难查的一类问题。">静默忽略</span>），直到用户切一下标签页。</p>
+              <p class="tl">恢复函数：没存过就造一份全新的。</p>
+              <p class="tl">顺手给老消息补上 id（早期版本存的消息没有）。</p>
+              <p class="tl">把存的东西摊开，然后逐个修正几个标志。</p>
+              <p class="tl"><code>isGenerating</code> 强制为 <code>false</code>。</p>
+              <p class="tl"><code>isPodcastGenerating</code> 同理。</p>
+              <p class="tl">注释：问答测验的流也随面板一起死——同样不许恢复 in-flight 标志。</p>
+              <p class="tl"><code>quizSession</code> 保留，但把 <code>generating</code> 关掉。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>那标志住在哪儿？<code>chrome.storage.session</code>——所有标签页共用一个抽屉，还有<span class="term" data-definition="配额（quota）——存储空间的额度上限。写满了要么报错，要么得学会「优雅降级」：丢掉不重要的，保住重要的。">配额（quota）</span>。写满了怎么办？看看这个项目的做法。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">  <span class="code-keyword">const</span> write <span class="code-operator">=</span> (value: TabState): Promise&lt;<span class="code-keyword">void</span>&gt; <span class="code-operator">=&gt;</span> {</span>
+<span class="code-line">    <span class="code-keyword">try</span> { <span class="code-keyword">return</span> <span class="code-function">Promise.resolve</span>(chrome.storage.session.<span class="code-function">set</span>({ [key]: value })); } <span class="code-keyword">catch</span> (e) { <span class="code-keyword">return</span> <span class="code-function">Promise.reject</span>(e); }</span>
+<span class="code-line">  };</span>
+<span class="code-line">  <span class="code-function">write</span>(persistable)</span>
+<span class="code-line">    <span class="code-comment">// storage.session has one quota (10MB) for every tab. When it is full,</span></span>
+<span class="code-line">    <span class="code-comment">// keep the conversation and drop the cached page text — the next send</span></span>
+<span class="code-line">    <span class="code-comment">// re-extracts it — instead of losing the whole write.</span></span>
+<span class="code-line">    <span class="code-function">.catch</span>(() <span class="code-operator">=&gt;</span> <span class="code-function">write</span>({ <span class="code-operator">...</span>persistable, <span class="code-property">pageContent</span>: <span class="code-string">''</span>, <span class="code-property">pageExcerpt</span>: <span class="code-string">''</span>, <span class="code-property">pageUrl</span>: <span class="code-string">''</span>, <span class="code-property">pageParagraphs</span>: [] }))</span>
+<span class="code-line">    <span class="code-function">.catch</span>((e: <span class="code-keyword">unknown</span>) <span class="code-operator">=&gt;</span> console.<span class="code-function">warn</span>(<span class="code-string">'[state] could not persist tab state:'</span>, e));</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">写盘的动作包成一个小函数：往 <code>chrome.storage.session</code> 里塞这个标签页的状态。</p>
+              <p class="tl">如果它同步就抛错（配额爆掉时 Chrome 会这样），把它变成一次失败的 Promise，等着后面接。</p>
+              <p class="tl">先按完整内容写。</p>
+              <p class="tl">注释说明了原因：所有标签页共用 10MB 的会话存储配额，写满了就得让一步。</p>
+              <p class="tl">第一步：写失败就丢掉缓存的网页正文再写一次——聊天记录留着，文章下次发消息时重新抓。</p>
+              <p class="tl">第二步：再失败（那是真出错了）就打个警告日志，不往上抛，不打断用户。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>还有一层更新：现在这个扩展有第二个页面了——<strong>全屏标签页</strong>。于是「写这个标志的人」可能还活着（另一个窗口正跑着流呢）。所以策略从「抹掉」改成<span class="term" data-definition="采纳（adopt）——不是盲目清零，而是先看看环境：如果另一个页面可能正在写这个标志，就先信它，等它自己报结果。">「采纳（adopt）」</span>。</p>
+
+        <div class="callout callout-accent">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">状态恢复是最容易出事的地方</strong>
+            <p>因为这段代码只在「关掉再打开」时才跑到。平时测试根本碰不到，等你发现时，用户已经报告「这个标签页废了」。凡是「跨页面活着」的状态，都要问一句：<strong>写它的人还活着吗？</strong></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SCREEN 4 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">陷阱三：改对了，界面却不动</h2>
+
+        <p>这个项目的状态对象是<span class="term" data-definition="原地修改（mutate in place）——直接改对象里面的内容，而不是造一个新对象替换掉。好处是纯逻辑函数可以随便改状态；坏处是「东西变了」这件事没人看得见。">原地改</span>的：<code>tabState.conversationHistory.push(...)</code>，老对象还是那个老对象。</p>
+
+        <p>而 React 判断「要不要重画」，靠的是<span class="term" data-definition="引用（reference）——指向内存里某个对象的一个标签。两个变量可能指向同一个对象（同一份数据），也可能各指向各的。">引用</span>是不是同一个：<span class="term" data-definition="引用相等性（reference equality）——只比较「是不是同一个对象」，不比较内容。内容改了但对象没换，引用相等性就成立，于是「什么都没变」。">引用相等性（reference equality）</span>告诉 React「没变，别动」。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"> * VERSION-COUNTER PATTERN</span>
+<span class="code-line"> * The core mutates TabState objects in place (PURE services like</span>
+<span class="code-line"> * history-ops rely on that), which is invisible to React's reference</span>
+<span class="code-line"> * equality. Every action therefore delegates to the core (or a PURE</span>
+<span class="code-line"> * service) and then bumps `version`; hooks subscribe to `version` and</span>
+<span class="code-line"> * re-read core state on change. The core's own notifications</span>
+<span class="code-line"> * (tabSwitched / isGenerating / pageInvalidated) are bridged the same way.</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这段注释在讲「版本计数器」这个套路。</p>
+              <p class="tl">核心层（<code>state.ts</code>）是直接改 TabState 对象本身（history-ops 这类纯逻辑函数依赖这一点），</p>
+              <p class="tl">而这对 <span class="term" data-definition="React——一个用来做网页界面的库。它有个规矩：界面是数据的函数，数据变了它才重画，所以它怎么「知道」数据变了非常关键。">React</span> 来说是看不见的——React 靠「是不是同一个引用」判断要不要重画。</p>
+              <p class="tl">所以每个动作都先交给核心层（或纯逻辑服务）去改，然后 bump 一下 <code>version</code>；</p>
+              <p class="tl">各个 hook 订阅 <code>version</code>，version 一变就重新读一遍核心状态。</p>
+              <p class="tl">核心层自己的通知（切标签页 / 生成中 / 页面失效）也用同样的方式桥接过来。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">  <span class="code-property">bump</span>: () <span class="code-operator">=&gt;</span> <span class="code-function">set</span>(s <span class="code-operator">=&gt;</span> ({ <span class="code-property">version</span>: s.version <span class="code-operator">+</span> <span class="code-number">1</span>, <span class="code-operator">...</span><span class="code-function">mirrorCore</span>() })),</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl"><code>bump</code> 就是「我改完了，敲一下钟」：<code>version</code> 加一，同时把核心层的最新值镜像过来。</p>
+              <p class="tl">订阅了 <code>version</code> 的组件会被叫醒，在接下来的<span class="term" data-definition="事件循环（event loop）——浏览器一次只做一件事，所有任务排成队一个个来。网络响应、定时器、回调都得排队等它轮到。">事件循环（event loop）</span>里重新读一遍核心状态。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export function</span> <span class="code-function">useActiveTabState</span>(): TabState <span class="code-operator">|</span> <span class="code-keyword">null</span> {</span>
+<span class="code-line">  <span class="code-function">useTabsStore</span>(s <span class="code-operator">=&gt;</span> s.version); <span class="code-comment">// mutation signal</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> activeTabId <span class="code-operator">=</span> <span class="code-function">useTabsStore</span>(s <span class="code-operator">=&gt;</span> s.activeTabId);</span>
+<span class="code-line">  <span class="code-operator">return</span> activeTabId <span class="code-operator">!=</span> <span class="code-keyword">null</span> ? <span class="code-function">core.getStateForTab</span>(activeTabId) : <span class="code-keyword">null</span>;</span>
+<span class="code-line">}</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl"><code>useActiveTabState</code>：拿到当前标签页的状态对象。</p>
+              <p class="tl">订阅 <code>version</code>——它只是当「有变动了」的信号用的，我们并不直接用它渲染。</p>
+              <p class="tl">再订阅当前是哪个标签页。</p>
+              <p class="tl">返回那个状态对象。注意：每次返回的都是同一个对象，所以渲染时要从它身上现算要显示什么。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-icon">🔄</div>
+          <div class="callout-content">
+            <strong class="callout-title">「原地改 + 计数器」是一种老办法</strong>
+            <p>很多前端库用它解决「可变数据没法通知界面」。代价是组件每次都要重新算显示数据；换来的是纯逻辑函数可以随便改状态，不用层层传回调——这个项目就靠这一点，把「重试 / 编辑 / 分支」这些功能写得非常短。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SCREEN 5 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">陷阱四：Chromium 的两个「惊喜」</h2>
+
+        <p>分享图片那个功能，要把一段 HTML 变成 PNG。做法是：先把这段 HTML 塞进一个 SVG，再把 SVG 当图片加载，最后画到画布上导出。听起来顺理成章——然后 Chrome 给了两个惊喜。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">/**</span>
+<span class="code-line"> * Serialize `el` into a self-contained SVG (foreignObject), load it as an</span>
+<span class="code-line"> * image and paint it onto a canvas at `scale`. The card carries its own</span>
+<span class="code-line"> * inline &lt;style&gt; and no external url() references, and the SVG must be fed</span>
+<span class="code-line"> * to the Image as a data: URL — Chromium taints the canvas for ANY</span>
+<span class="code-line"> * foreignObject SVG loaded from a blob: URL (even bare text inside), while</span>
+<span class="code-line"> * the identical SVG via a data: URL exports cleanly.</span>
+<span class="code-line"> */</span>
+<span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">rasterizeElement</span>(</span>
+<span class="code-line">  el: HTMLElement,</span>
+<span class="code-line">  width: <span class="code-number">number</span>,</span>
+<span class="code-line">  height: <span class="code-number">number</span>,</span>
+<span class="code-line">  scale: <span class="code-number">number</span> <span class="code-operator">=</span> PNG_SCALE,</span>
+<span class="code-line">): Promise&lt;Blob&gt; {</span>
+<span class="code-line">  <span class="code-keyword">const</span> html <span class="code-operator">=</span> <span class="code-keyword">new</span> <span class="code-function">XMLSerializer</span>().<span class="code-function">serializeToString</span>(el);</span>
+<span class="code-line">  <span class="code-keyword">const</span> svg <span class="code-operator">=</span></span>
+<span class="code-line">    <span class="code-string">`&lt;svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"&gt;`</span> <span class="code-operator">+</span></span>
+<span class="code-line">    <span class="code-string">`&lt;foreignObject x="0" y="0" width="100%" height="100%"&gt;${html}&lt;/foreignObject&gt;&lt;/svg&gt;`</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> svgUrl <span class="code-operator">=</span> <span class="code-string">`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> img <span class="code-operator">=</span> <span class="code-keyword">await</span> <span class="code-function">loadImage</span>(svgUrl);</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这段注释是踩坑记录：把元素<span class="term" data-definition="序列化（serialize）——把内存里的结构（这里是 DOM 元素）变成一串纯文本，好让它能塞进另一个格式里。">序列化</span>成自带样式的 SVG，装进图片，再画到画布上。</p>
+              <p class="tl">卡片自带内联样式、不引用任何外部 <code>url()</code>；而且 SVG 必须以 <code>data:</code> URL 的形式喂给图片对象。</p>
+              <p class="tl">因为只要用 <code>blob:</code> URL 加载带 <code>foreignObject</code> 的 SVG，Chromium 就会认定画布被污染（哪怕里面只有纯文字）；</p>
+              <p class="tl">而同一份 SVG 换成 <code>data:</code> URL 就能干净地导出。</p>
+              <p class="tl">函数签名：把 <code>el</code> 这个元素按 width × height 画到画布上，<code>scale</code> 是放大倍数。</p>
+              <p class="tl">先把元素变成 HTML 字符串。</p>
+              <p class="tl">再拼成 SVG：外层 <code>svg</code>，里面套一个 <code>foreignObject</code>——这是 SVG 里塞 HTML 的标准写法。</p>
+              <p class="tl">编码成 <code>data:</code> URL（这一步是关键，不是 <code>blob:</code>）。</p>
+              <p class="tl">交给图片对象加载。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">/** Mount off-screen, read the laid-out height, remove immediately. */</span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">measureOffscreen</span>(el: HTMLElement): <span class="code-number">number</span> {</span>
+<span class="code-line">  el.style.<span class="code-property">position</span> <span class="code-operator">=</span> <span class="code-string">'fixed'</span>;</span>
+<span class="code-line">  el.style.<span class="code-property">left</span> <span class="code-operator">=</span> <span class="code-string">'-9999px'</span>;</span>
+<span class="code-line">  el.style.<span class="code-property">top</span> <span class="code-operator">=</span> <span class="code-string">'0'</span>;</span>
+<span class="code-line">  document.body.<span class="code-function">appendChild</span>(el);</span>
+<span class="code-line">  <span class="code-keyword">try</span> {</span>
+<span class="code-line">    <span class="code-operator">return</span> <span class="code-function">Math.ceil</span>(el.<span class="code-function">getBoundingClientRect</span>().height);</span>
+<span class="code-line">  } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">    el.<span class="code-function">remove</span>();</span>
+<span class="code-line">    <span class="code-comment">// Strip the off-screen positioning: the same node is serialized into the</span></span>
+<span class="code-line">    <span class="code-comment">// SVG right after measuring, and a leftover fixed/-9999px card renders</span></span>
+<span class="code-line">    <span class="code-comment">// as an (almost) blank PNG (verified on Chromium).</span></span>
+<span class="code-line">    el.style.<span class="code-function">removeProperty</span>(<span class="code-string">'position'</span>);</span>
+<span class="code-line">    el.style.<span class="code-function">removeProperty</span>(<span class="code-string">'left'</span>);</span>
+<span class="code-line">    el.style.<span class="code-function">removeProperty</span>(<span class="code-string">'top'</span>);</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">把元素挂到屏幕外，量出它排版后的高度，然后马上摘掉。</p>
+              <p class="tl">挂上去：固定定位，挪到左边 -9999px（屏幕外），顶端对齐。</p>
+              <p class="tl">放进页面里，浏览器才会给它排版。</p>
+              <p class="tl">量高度取整。</p>
+              <p class="tl"><code>finally</code>：不管量成功没成功，元素都要摘下来。</p>
+              <p class="tl">再把离屏定位的样式清掉——因为紧接着这个节点就要被序列化进 SVG 了。</p>
+              <p class="tl">留着 <code>fixed</code> / <code>-9999px</code> 的样式，那张 PNG 就会几乎全白（在 Chromium 上验证过）。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">这类 bug 没有报错</strong>
+            <p>画布污染会报错（还算好，能查）；残留样式一声不吭，只是图是白的。<strong>「看起来是空的」是最难查的一类 bug</strong>——因为没有异常、没有日志，代码跑完了，产物看着「成功」了。注释里那句「verified on Chromium」就是当年留给自己的证据。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SCREEN 6 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">陷阱四·续：语音为什么被重写了一遍</h2>
+
+        <p>语音朗读按段合成，每段一个 mp3。以前这些 mp3 被拼进一条时间线里播——结果第一次播放时声音会「跳到下一段」。现在的做法是：每段各自解码，各自排期。</p>
+
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>拿到一段 mp3</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p>各自解码成音频数据</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p>按采样点精确排期</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p>首尾相接播出去</p>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">// --- WebAudio sink ------------------------------------------------------------</span>
+<span class="code-line">//</span>
+<span class="code-line">// Each segment's mp3 is decoded independently (decodeAudioData) and scheduled</span>
+<span class="code-line">// sample-accurately back-to-back with AudioBufferSourceNodes. This replaces</span>
+<span class="code-line">// the old MediaSource pipeline: appending several separately-encoded mp3 files</span>
+<span class="code-line">// into ONE MSE timeline made Chrome repair the timeline under the playhead</span>
+<span class="code-line">// when a later file arrived (first-play "jump to the next segment" bug).</span>
+<span class="code-line">// Independent decoding has no shared timeline to repair — a jump is impossible.</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">注释标题：WebAudio 播放槽。</p>
+              <p class="tl">每一段的 mp3 各自独立解码（<code>decodeAudioData</code>），再按采样点精确地首尾相接排进播放队列。</p>
+              <p class="tl">这替换掉了以前的 <span class="term" data-definition="MediaSource（MSE）——浏览器里一条可以边下边播的媒体时间线。把几个文件拼进同一条时间线，浏览器就得自己修补接缝。">MediaSource（MSE）</span> 方案：把几段分别编码的 mp3 拼进同一条时间线，</p>
+              <p class="tl">当后到的文件到达时，Chrome 会在播放头下面去「修复」那条时间线——</p>
+              <p class="tl">表现就是第一次播放会「跳到下一段」。</p>
+              <p class="tl">各自独立解码就没有共享的时间线要修复，跳段根本不可能发生。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">    <span class="code-property">onError</span>: (msg, errorKey) <span class="code-operator">=&gt;</span> {</span>
+<span class="code-line">      <span class="code-comment">// A segment failing (the engine already retried once) must not kill the</span></span>
+<span class="code-line">      <span class="code-comment">// audio that is already playing: log it, let the scheduled audio play</span></span>
+<span class="code-line">      <span class="code-comment">// out and finish naturally. Stop immediately only when nothing ever</span></span>
+<span class="code-line">      <span class="code-comment">// started (no zombie "loading").</span></span>
+<span class="code-line">      console.<span class="code-function">error</span>(<span class="code-string">'[TTS] error:'</span>, msg);</span>
+<span class="code-line">      <span class="code-function">_errorFn</span><span class="code-operator">?.</span>(msg, errorKey);</span>
+<span class="code-line">      <span class="code-keyword">if</span> (!_audioStarted) {</span>
+<span class="code-line">        <span class="code-function">_fullStopFn</span><span class="code-operator">?.</span>();</span>
+<span class="code-line">        <span class="code-operator">return</span>;</span>
+<span class="code-line">      }</span>
+<span class="code-line">      _drainedAll <span class="code-operator">=</span> <span class="code-keyword">true</span>; <span class="code-comment">// nothing more will arrive — treat the rest as the end</span></span>
+<span class="code-line">      <span class="code-function">maybeFinished</span>();</span>
+<span class="code-line">    },</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">出错了：某一段合成失败（引擎已经<span class="term" data-definition="重试（retry）——失败后自动再来一次。语音合成用的是外部服务，偶发失败很常见。">重试（retry）</span>过一次）。</p>
+              <p class="tl">注释：不能因此掐掉正在播的音频——记个日志，让已经排好的音频自然播完。</p>
+              <p class="tl">只有「从头到尾一个字都没播过」才立刻停，不然界面会一直卡在「加载中」。</p>
+              <p class="tl">打错误日志。</p>
+              <p class="tl">把这个错误交给提示条函数——用户能看见（这正是「失败要吵出声」的做法）。</p>
+              <p class="tl">如果一个音都没开始过：全停，直接返回。</p>
+              <p class="tl">否则：把「后面不会再有音频了」标记上，当作播放结束处理。</p>
+              <p class="tl">检查是不是播完了。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>这段注释值得单独说一句：这个扩展以前「合成失败」只在控制台里留一行字，用户那边毫无动静——于是没人知道 TTS 的 App ID 或密钥丢了。是后来补上了这条「把错误喊出来」的链路，才在一台只丢了 App ID 的机器上把它逮住。</p>
+      </section>
+
+      <!-- ─────────── SCREEN 7 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">找出这个 bug</h2>
+
+        <p>下面这三行是本项目真实存在过的一个 bug（已经修了）。它没有报错，模型照样回答——只是偶尔会把你的问题重复一遍。哪一行有问题？</p>
+
+        <div class="bug-challenge">
+          <h3>点击有问题的那一行：</h3>
+          <div class="bug-code">
+            <div class="bug-line" data-line="1" onclick="checkBugLine(this, true)" data-explanation="这行漏掉了 .slice(0, -1)。用户消息在提取正文之前就已经被 append 进 conversationHistory 了，所以这里取到的历史里已经包含它；再 push 一次，模型就会收到两遍同样的问题，还会白白吃掉一份裁剪预算。改法：trimHistory((tabState.conversationHistory || []).slice(0, -1))。">
+              <span class="line-num">1</span>
+              <code>const { messages: recentHistory } = trimHistory(tabState.conversationHistory || []);</code>
+            </div>
+            <div class="bug-line" data-line="2" onclick="checkBugLine(this, false)" data-hint="这行没问题——它只是把历史条目转成能发给模型的格式。">
+              <span class="line-num">2</span>
+              <code>messages.push(...recentHistory.map(historyOps.toApiMessage));</code>
+            </div>
+            <div class="bug-line" data-line="3" onclick="checkBugLine(this, false)" data-hint="这行也没问题——用户消息确实需要单独 push 一次。">
+              <span class="line-num">3</span>
+              <code>messages.push(historyOps.toApiMessage(userMessage));</code>
+            </div>
+          </div>
+          <div class="bug-feedback"></div>
+        </div>
+
+        <div class="callout callout-accent">
+          <div class="callout-icon">🕵️</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么它这么难看出来</strong>
+            <p>症状是「回答偶尔会重复我的问题」——但没有报错。模型看到两遍同样的问题，照答不误，答案还挺像样；只是历史预算被白白吃掉一块。<strong>真正难查的不是「会崩」的 bug，是「不崩但结果有点怪」的 bug</strong>。现在你知道了：症状是「重复」，就去看有没有东西被 push 了两次。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SCREEN 8 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">陷阱五：中文输入法的第一个坑</h2>
+
+        <p>用拼音输入法打字时，按回车是「确认候选词」，不是「发送消息」。如果代码只判断 <code>e.key === 'Enter'</code>，就会在选词的中途把半截拼音发出去。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line">  <span class="code-keyword">const</span> <span class="code-function">onKeyDown</span> <span class="code-operator">=</span> (e: KeyboardEvent&lt;HTMLTextAreaElement&gt;) <span class="code-operator">=&gt;</span> {</span>
+<span class="code-line">    <span class="code-comment">// IME composition: Enter confirms the composition, it must NOT send</span></span>
+<span class="code-line">    <span class="code-comment">// (nativeEvent.isComposing or the legacy keyCode 229 both cover it).</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (e.nativeEvent.<span class="code-property">isComposing</span> <span class="code-operator">||</span> e.<span class="code-property">keyCode</span> <span class="code-operator">===</span> <span class="code-number">229</span>) <span class="code-keyword">return</span>;</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">键盘事件的处理函数。</p>
+              <p class="tl">注释：输入法正在拼词的时候，回车是「确认候选词」，不是「发送消息」。</p>
+              <p class="tl">所以只要还在拼词（<code>isComposing</code>，标准做法），或者浏览器报的是老式的 229 键码（老浏览器的兼容写法），就直接不管它。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-icon">🀄</div>
+          <div class="callout-content">
+            <strong class="callout-title">这是中文用户的第一个坑</strong>
+            <p>大多数 AI 生成的「回车发送」代码都会漏掉这个判断——因为写代码的人多半用英文输入法。你主动提一句：「这是中文用户，注意 IME 合成态」，AI 才会把 <code>isComposing</code> 补上。<strong>你自己就是那个测试用例。</strong></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SCREEN 9 · 陷阱六 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">陷阱六：注释写得很好，也可能是一句谎话</h2>
+
+        <p>这一条是本课读代码时实测出来的。<code>src/panel/lib/tts/utils.ts</code> 的文件头注释郑重地保证了一件事——</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code><span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"> <span class="code-operator">*</span> Segmentation <span class="code-keyword">is</span> ONE greedy prefix rule (<span class="code-function">nextCutEnd</span>), <span class="code-keyword">so</span> feeding the text</span>
+<span class="code-line"> <span class="code-operator">*</span> incrementally (autoplay, <span class="code-keyword">while</span> the answer still streams) <span class="code-keyword">and</span> feeding it all</span>
+<span class="code-line"> <span class="code-operator">*</span> at once (play button / download) produce IDENTICAL boundaries. Identical</span>
+<span class="code-line"> <span class="code-operator">*</span> boundaries <span class="code-keyword">are</span> what make per<span class="code-operator">-</span>segment cache keys stable across all entry</span>
+<span class="code-line"> <span class="code-operator">*</span> paths (shared/tts<span class="code-operator">-</span>cache.ts).</span>
+<span class="code-line"> <span class="code-operator">*/</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这条注释在打包票：切段只有一条规则。</p>
+              <p class="tl">所以「边收边切」（自动朗读，答案还在往外流）和「一次性切完」（播放按钮、下载）切出来的边界应该完全一样。</p>
+              <p class="tl">为什么这么在意？因为每段音频的缓存键是按这段文字算的。两边只要差一个字，缓存就永远命不中——等于白存。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>我们把同一段文字分别喂给这两条路径实跑了一遍。结论是：<strong>当答案里带一段代码块时，它们切得不一样</strong>——而且自动朗读那一路会把代码块后面的正文整段丢掉。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code><span class="code-line">    <span class="code-keyword">push</span>(chunk: string): string[] {</span>
+<span class="code-line">      raw <span class="code-operator">+=</span> chunk;</span>
+<span class="code-line">      <span class="code-keyword">const</span> stripped <span class="code-operator">=</span> <span class="code-function">stripMarkdown</span>(raw);</span>
+<span class="code-line">      <span class="code-keyword">const</span> out<span class="code-operator">:</span> string[] <span class="code-operator">=</span> [];</span>
+<span class="code-line">      <span class="code-keyword">while</span> (<span class="code-keyword">true</span>) {</span>
+<span class="code-line">        <span class="code-keyword">const</span> cut <span class="code-operator">=</span> <span class="code-function">nextCutEnd</span>(stripped, consumed, isFirst);</span>
+<span class="code-line">        <span class="code-keyword">if</span> (cut <span class="code-operator">===</span> <span class="code-operator">-</span><span class="code-number">1</span>) <span class="code-keyword">break</span>;</span>
+<span class="code-line">        <span class="code-keyword">const</span> seg <span class="code-operator">=</span> stripped.<span class="code-function">slice</span>(consumed, cut).<span class="code-function">trim</span>();</span>
+<span class="code-line">        <span class="code-keyword">if</span> (seg) out.<span class="code-function">push</span>(seg);</span>
+<span class="code-line">        consumed <span class="code-operator">=</span> cut;</span>
+<span class="code-line">        isFirst <span class="code-operator">=</span> <span class="code-keyword">false</span>;</span>
+<span class="code-line">      }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">每来一个字，就把它拼进原始缓冲区，然后<strong>把整个缓冲区重新洗一遍</strong>（洗 = 去掉 Markdown 记号、代码块这些不该念出来的东西）。</p>
+              <p class="tl">接着从 <code>consumed</code>（已经念到哪儿了）开始切下一段。</p>
+              <p class="tl">病根就在这儿：<strong>洗过的文本会变短</strong>。代码块闭合的那一刻，整块代码被删掉，缓冲区突然短了一大截——可 <code>consumed</code> 这个「已经念到哪」的下标，没人去调整它。</p>
+              <p class="tl">下标一旦越过新文本的末尾，切出来的那一段就是空的，于是后面的正文被悄悄吞掉。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-error)">
+            <div class="pattern-icon" style="background: var(--color-error)">🔇</div>
+            <h4 class="pattern-title">正文被吞</h4>
+            <p class="pattern-desc">代码块后面的结论，自动朗读时一个字都听不到；播放按钮和下载却读得到——同一个答案，两种表现。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-error)">
+            <div class="pattern-icon" style="background: var(--color-error)">🗣️</div>
+            <h4 class="pattern-title">代码被念出来</h4>
+            <p class="pattern-desc">代码块闭合之前那部分，早已被当成正文切了出来，于是 TTS 会一本正经地朗读你的代码。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-error)">
+            <div class="pattern-icon" style="background: var(--color-error)">🔀</div>
+            <h4 class="pattern-title">缓存键分叉</h4>
+            <p class="pattern-desc">两条路切出的段不一样 → 段文字不一样 → 缓存键不一样 → 共享缓存在这条路上永远命不中。注释保证的那件事，正好被这个 bug 打破。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent">
+          <div class="callout-icon">🧠</div>
+          <div class="callout-content">
+            <strong class="callout-title">注释是承诺，不是证据</strong>
+            <p>这条注释写得具体、还给了理由，所以你很自然会相信它。<strong>但注释描述的是作者希望成立的性质，不是代码实际保证的性质。</strong>要验证一条不变量，光测那个共享函数不够——得让同一份输入走完两条路，然后比结果。</p>
+            <p>这也正是 AI 最容易糊弄过去的地方：它读到你写的注释，就当那是事实。你让它改这块代码时，记得顺带要求一个<strong>端到端</strong>测试：同一段带代码块的文本，分别喂给「边收边切」和「一次性切完」，断言两边的段一字不差。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─────────── SCREEN 10 ─────────── -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">小测验：分诊</h2>
+
+        <p>三个真实场景。按分诊表走一遍——先定位到子系统，再决定改哪儿。</p>
+
+        <div class="quiz-container" id="quiz-module6">
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="对。「停止」这个动作对应的是 abortGeneration()，它必须自己调 finalize({kind:'aborted'}) 来收尾——因为端口自己断开时 onDisconnect 回调根本不会响。先确认收尾有没有被调用，再看 outcome 是 aborted 还是 disconnected。这正是分诊的意义：症状指向本地的收尾逻辑，就别先去查远端的模型服务。"
+               data-explanation-wrong="再想想：模型服务挂了会给你一条明确的报错，不会是「一直转圈」。一直转圈说明界面在等一个收尾信号，而这个信号由 abortGeneration() 负责发——它必须自己调 finalize({kind:'aborted'})，因为端口自己断开时 onDisconnect 回调不会响。要查的是 stream-controller.ts 里 finalize() 有没有被调用，以及 outcome 是 aborted 还是 disconnected。">
+            <h3 class="quiz-question">用户说：「我按了停止按钮，界面还在转圈。」按分诊表，第一个该看哪里？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>模型服务那边：去查接口是不是挂了</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>stream-controller.ts 的 finalize() / abortGeneration()，看收尾有没有被调用</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>state.ts 的存储配额：看是不是写满了</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>tabs-store.ts 的 bump()：看界面是不是没刷新</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-a"
+               data-explanation-right="正是。语音合成用的是自己的一套 App ID + 访问密钥，而这两个东西住在不同的抽屉：App ID 在会跟着账号同步的 storage.sync，访问密钥在只留本机的 storage.local。换电脑时同步的跟着账号来了、密钥没来，于是变成「有 App ID、没密钥」。修法就是在新机器上重新填一次访问密钥。"
+               data-explanation-wrong="语音合成不共用模型 API 的那套密钥，它自己有一套 App ID + 访问密钥。关键在于：App ID 存在会跟着账号同步的 storage.sync，访问密钥存在只留本机的 storage.local。换机器只带走了前者，于是变成「有 App ID、没密钥」——两个密钥本来就不在一个抽屉里。">
+            <h3 class="quiz-question">用户换了一台电脑，语音功能提示「缺少配置」。最可能的原因是？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>TTS 的 App ID 存在 storage.sync（跟着账号走），访问密钥存在 storage.local（只在本机）——换机器只带走了前者</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>语音功能在新机器上根本没装上</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>模型 API 的密钥过期了</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>新机器的浏览器版本太老</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-c"
+               data-explanation-right="对。这个项目的通知机制是计数器：任何改动之后 bump() 一下，订阅 version 的组件就会重新读一遍核心状态。不要试图「让 React 感知到」——核心层是原地改的，React 靠引用相等性判断，引用没变它就不动。计数器正是为了解决这件事才存在的。"
+               data-explanation-wrong="关键在于：核心层是原地改状态的（history-ops 这类纯逻辑函数依赖这一点），而 React 判断要不要重画靠的是引用相等性——对象没换，React 就不动。这个项目用计数器通知，改完调 useTabsStore.getState().bump() 就行。重新 new 一个对象虽然也能骗过 React，但会破坏那些纯逻辑函数依赖的前提。">
+            <h3 class="quiz-question">你在侧边栏改了对话历史（新增一条消息），界面没刷新。你会怎么改？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>给 useActiveTabState 加个参数，强制它重新取一次</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把整个 TabState 对象重新 new 一个出来替换掉</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>改完之后调 useTabsStore.getState().bump()</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>加一个 setTimeout，等一会儿再刷新</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="对。根因是 consumed 这个「已经念到哪」的下标：它按洗过的文本算，但每次 push 都会把缓冲区重新洗一遍，代码块闭合时缓冲区会突然变短，下标就越界了。修法是让 consumed 跟着重新映射回新文本的正确位置。同时必须补一个端到端测试：同一段带代码块的文本分别走两条路，断言段完全一致——只测 nextCutEnd 是抓不到这个 bug 的。"
+               data-explanation-wrong="先定位根因：consumed 这个下标是按「洗过的文本」算的，可每次 push 都会重新洗一遍，代码块闭合时缓冲区会突然变短，下标就越界了，切出来的是空段，正文被吞。修法是让 consumed 跟着重新映射。放宽切段预算、或者让代码块别被删，都治不了这个病——那两样根本没碰到出问题的那一行。">
+            <h3 class="quiz-question">你刚发现「自动朗读会丢掉代码块后面的正文」。下一步最靠谱的做法是？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>改 stripMarkdown，让它不要删掉代码块</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>让 createSegmentStream 在重新洗完文本后把 consumed 的位置重新映射回去，并补一个两条路对比的端到端测试</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把自动朗读改成等答案说完再一次性切段</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>放宽 nextCutEnd 的切段预算，让每段短一点</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button class="quiz-check-btn" onclick="checkQuiz('quiz-module6')">看看对不对</button>
+          <button class="quiz-reset-btn" onclick="resetQuiz('quiz-module6')">再想一遍</button>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</section>

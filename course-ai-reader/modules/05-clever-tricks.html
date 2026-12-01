@@ -1,0 +1,795 @@
+<section class="module" id="module-5" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <header class="module-header animate-in">
+      <span class="module-number">05</span>
+      <h1 class="module-title">聪明的地方</h1>
+      <p class="module-subtitle">三道保险、两处顺序魔法 —— 看起来都是多余的代码，其实每一个都在防一场具体的灾难。</p>
+    </header>
+
+    <div class="module-body">
+
+      <!-- ══════════════ 屏幕 1 · 看门狗 ══════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">保险一：看门狗（watchdog）</h2>
+        <p>上一模块我们知道了外面有什么。这一模块讲这个项目里「聪明」的部分 —— 都是些看起来多余的代码，但每一个都在防一个具体的灾难。</p>
+        <p>第一个保险是<span class="term" data-definition="一段没人管就会出事的逻辑旁边放一个闹钟，定期检查一下还活着没有，不活就自己动手收拾。就像机房里的健康检查灯。">看门狗</span>（watchdog）：模型一连 90 秒一个字都不吐，这条流就被判定为死了，主动把它掐掉。</p>
+
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>模型送来第一个字节</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p>kick() 重新计时 90 秒</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p>又来字节？再打一次卡</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p>90 秒没打卡 → abort</p>
+          </div>
+        </div>
+
+        <p>每来一个<span class="term" data-definition="byte：电脑最小的信息单位。模型吐字是按块来的，看门狗看的就是「多久没来字节了」。">字节</span>就重新计时 —— 相当于给还在干活的进程「打卡」，90 秒不打卡的进程当场被杀掉。杀掉之后界面不会傻等，而是弹出一句「<span class="term" data-definition="timeout：给一个操作规定「最多等多久」。超过这个时间就算它失败 —— 因为一个永远不返回的等待，和失败没有区别。">流超时</span>」。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line"><span class="code-comment">/** No bytes from the model for this long → give up with error.streamTimeout. */</span></span>
+<span class="code-line"><span class="code-keyword">export</span> <span class="code-keyword">const</span> IDLE_TIMEOUT_MS <span class="code-operator">=</span> <span class="code-number">90_000</span>;</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-comment">/** Requests per chat turn: the first, plus one retry when the connection drops before any answer text. */</span></span>
+<span class="code-line"><span class="code-keyword">export</span> <span class="code-keyword">const</span> MAX_ATTEMPTS <span class="code-operator">=</span> <span class="code-number">2</span>;</span></code></pre>
+<pre><code><span class="code-line"><span class="code-comment">/** Aborts `controller` when no activity is reported for IDLE_TIMEOUT_MS. */</span></span>
+<span class="code-line"><span class="code-keyword">function</span> <span class="code-function">idleWatchdog</span>(<span class="code-property">controller</span><span class="code-operator">:</span> AbortController)<span class="code-operator">:</span> { <span class="code-property">kick</span><span class="code-operator">:</span> () <span class="code-operator">=&gt;</span> <span class="code-keyword">void</span>; <span class="code-property">pause</span><span class="code-operator">:</span> () <span class="code-operator">=&gt;</span> <span class="code-keyword">void</span>; <span class="code-property">stop</span><span class="code-operator">:</span> () <span class="code-operator">=&gt;</span> <span class="code-keyword">void</span>; <span class="code-property">fired</span><span class="code-operator">:</span> () <span class="code-operator">=&gt;</span> boolean } {</span>
+<span class="code-line">  <span class="code-keyword">let</span> <span class="code-property">timer</span><span class="code-operator">:</span> ReturnType<span class="code-operator">&lt;</span><span class="code-keyword">typeof</span> setTimeout<span class="code-operator">&gt;</span> <span class="code-operator">|</span> <span class="code-keyword">null</span> <span class="code-operator">=</span> <span class="code-keyword">null</span>;</span>
+<span class="code-line">  <span class="code-keyword">let</span> didFire <span class="code-operator">=</span> <span class="code-keyword">false</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> stop <span class="code-operator">=</span> () <span class="code-operator">=&gt;</span> { <span class="code-keyword">if</span> (timer) <span class="code-function">clearTimeout</span>(timer); timer <span class="code-operator">=</span> <span class="code-keyword">null</span>; };</span>
+<span class="code-line">  <span class="code-keyword">const</span> kick <span class="code-operator">=</span> () <span class="code-operator">=&gt;</span> {</span>
+<span class="code-line">    <span class="code-function">stop</span>();</span>
+<span class="code-line">    timer <span class="code-operator">=</span> <span class="code-function">setTimeout</span>(() <span class="code-operator">=&gt;</span> { didFire <span class="code-operator">=</span> <span class="code-keyword">true</span>; controller<span class="code-operator">.</span><span class="code-function">abort</span>(); }, IDLE_TIMEOUT_MS);</span>
+<span class="code-line">  };</span>
+<span class="code-line">  <span class="code-keyword">return</span> { kick, <span class="code-property">pause</span><span class="code-operator">:</span> stop, stop, <span class="code-property">fired</span><span class="code-operator">:</span> () <span class="code-operator">=&gt;</span> didFire };</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">第一条注释是这行数字的说明书：90 秒内模型一个字节都没送来，就放弃并报「流超时」。</p>
+              <p class="tl">90_000 就是 90000 毫秒 —— 下划线只是让眼睛读起来更省劲。</p>
+              <p class="tl">第二条注释：一次提问最多发两次请求 —— 第一次，加上「连接断了」时的那一次重试。</p>
+              <p class="tl">MAX_ATTEMPTS = 2 意味着只重试一次，不是无限重试。</p>
+              <p class="tl">这个函数造出一个看门狗，交出四样东西：kick（重新计时）、pause（暂停）、stop（彻底停表），还有 fired（回答「咬过了吗」）。</p>
+              <p class="tl">timer 是那个定时器；didFire 是一张「我已经咬过了」的纸条。</p>
+              <p class="tl">stop：把定时器清掉、timer 置空 —— 表停了。</p>
+              <p class="tl">kick：先 stop 再重新 setTimeout；时间一到就记下 didFire = true，然后 controller.abort() 把这次请求强行中止。</p>
+              <p class="tl"><span class="term" data-definition="abort：强行取消一个已经开始的操作。像吹哨中止比赛，事情没做完，但场面可以收拾了。">abort</span> 就是「吹哨中止」：事情没做完，但场面可以收拾了。</p>
+              <p class="tl">最后一行把三样东西打包返回；注意 pause 和 stop 指向的是同一个函数 —— 连「暂停」和「彻底停表」，在这里其实是一件事。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">「没有看门狗会发生什么」</strong>
+            <p>模型服务挂起时，端口既不报错也不结束，界面就永远转着圈，用户以为还在等。这就是「AI 卡住了」最常见的真实原因：不是它在思考，是它已经死了，但没人告诉它。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════ 屏幕 2 · 自动重试 ══════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">保险二：自动重试（而且只在一种情况下）</h2>
+        <p>第二个保险是自动重试。但它的条件苛刻得惊人：只有「一个字都还没吐出来」的时候才重试。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line">      } <span class="code-keyword">catch</span> (<span class="code-property">e</span><span class="code-operator">:</span> unknown) {</span>
+<span class="code-line">        <span class="code-comment">// The connection dropped (or the API ended the stream with an error)</span></span>
+<span class="code-line">        <span class="code-comment">// before any answer text was produced — nothing is lost by starting</span></span>
+<span class="code-line">        <span class="code-comment">// over, so do it once instead of making the user press retry. Long</span></span>
+<span class="code-line">        <span class="code-comment">// streams are exposed to this: measured 2026-11-23 on the test</span></span>
+<span class="code-line">        <span class="code-comment">// machine, a plain streaming fetch of one web-search answer broke</span></span>
+<span class="code-line">        <span class="code-comment">// mid-body in 6 of 16 runs (HTTP/2), a third of them before any text.</span></span>
+<span class="code-line">        <span class="code-comment">// Never retried: a failure after text started (the panel may have</span></span>
+<span class="code-line">        <span class="code-comment">// shown it), an HTTP status (the request itself was refused — it</span></span>
+<span class="code-line">        <span class="code-comment">// would be again), the idle watchdog, and a closed port.</span></span>
+<span class="code-line">        <span class="code-keyword">const</span> transportLevel <span class="code-operator">=</span> <span class="code-operator">!</span>(e <span class="code-keyword">instanceof</span> ProviderError <span class="code-operator">&amp;&amp;</span> e<span class="code-operator">.</span><span class="code-property">status</span>);</span>
+<span class="code-line">        <span class="code-keyword">if</span> (attempt <span class="code-operator">&gt;=</span> MAX_ATTEMPTS <span class="code-operator">||</span> textStarted <span class="code-operator">||</span> portGone <span class="code-operator">||</span> watchdog<span class="code-operator">.</span><span class="code-function">fired</span>() <span class="code-operator">||</span> <span class="code-operator">!</span>transportLevel) <span class="code-keyword">throw</span> e;</span>
+<span class="code-line">        <span class="code-function">safePostMessage</span>(port, { <span class="code-keyword">type</span><span class="code-operator">:</span> <span class="code-string">'retry'</span>, attempt });</span>
+<span class="code-line">      }</span>
+<span class="code-line">    }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">catch 到这里，说明这一轮流挂了：可能是连接断了，也可能是 API 用一个错误把流结束了。</p>
+              <p class="tl">这一大段注释是实测数据：2026-11-23 在测试机上，一次带联网搜索的<span class="term" data-definition="streaming：模型不是一口气把答案全给你，而是一个块一个块往外吐，界面才能边收边显示。">流式</span>请求，16 次里有 6 次中途断掉，其中三分之一是在一个字都没吐之前断的。</p>
+              <p class="tl">transportLevel 判断这次失败是不是「<span class="term" data-definition="传输层负责把字节从 A 送到 B 那一层。它断了通常是网络抖动，不是对方不想理你。">传输层</span>」失败 —— 也就是连接断了，而不是服务端明确拒绝了你。</p>
+              <p class="tl">这一行 if 是整段代码的心脏：已经重试过、或者已经吐过字、或者端口关了、或者看门狗咬过了、或者这不是传输层失败 —— 任何一条成立就直接把错误抛出去，不重试。</p>
+              <p class="tl">否则，给面板发一条 retry 消息，告诉它「我要重来一次」。</p>
+              <p class="tl">最后一行收口：这一轮 try/catch 结束，外层的循环去发第二次请求。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>五个「不重试」的理由，每一个都在代码里被点名：</p>
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <code class="badge-code">textStarted</code>
+            <span class="badge-desc">已经吐过字了 —— 用户可能正看着半截答案，重来一次文字会跳变</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">e.status</code>
+            <span class="badge-desc">服务端明确拒绝（有 HTTP <span class="term" data-definition="HTTP 状态码：服务器回给你的数字编号。404 是「没找到」，403 是「不让你看」。有状态码 = 服务器明确拒绝了你，不是网络断了。">状态码</span>）—— 请求本身被拒，再发一次还是会被拒</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">watchdog.fired()</code>
+            <span class="badge-desc">看门狗已经超时 —— 这条流被判过死刑了，重试只是浪费</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">portGone</code>
+            <span class="badge-desc"><span class="term" data-definition="port：浏览器里的一条长连接通道。扩展的侧边栏和后台 worker 靠它来回传消息；通道关了，就再也收不到东西了。">端口</span>已经关闭 —— 面板那边不听了，这份答案要发给谁？</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">!transportLevel</code>
+            <span class="badge-desc">不是传输层失败 —— 不是连接断了，是对方不想理你</span>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">ℹ️</div>
+          <div class="callout-content">
+            <strong class="callout-title">「重试不是万能药」</strong>
+            <p>已经显示给用户的半截答案不能悄悄重写 —— 用户会看到文字跳变。所以条件才那么苛刻：一个字都没吐，才谈得上「重开一局」。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════ 屏幕 3 · 幂等收尾 ══════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">保险三：收尾只能发生一次</h2>
+        <p>第三个保险管的是「结束」。同一个操作做一次和做很多次结果完全一样，就叫<span class="term" data-definition="idempotent：同一个操作做一次和做很多次，结果完全一样。像按电梯按钮 —— 按十次也只会来一次电梯，所以手滑多按几下也不会出事。">幂等</span>（idempotent）。</p>
+        <p>这里用了一个<span class="term" data-definition="latch：一个一旦拨过去就卡住、不会自己弹回来的小开关。用它来保证「收尾」这种一次性动作只发生一次。">闩锁</span>（latch）：<code>finished</code> 这个布尔值一旦变成 true，后来的收尾请求全部直接返回。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line">  <span class="code-comment">/**</span></span>
+<span class="code-line">   <span class="code-operator">*</span> The single end<span class="code-operator">-</span><span class="code-keyword">of</span><span class="code-operator">-</span>stream <span class="code-function">path</span> (done <span class="code-operator">/</span> error <span class="code-operator">/</span> user stop <span class="code-operator">/</span> worker gone)<span class="code-operator">.</span></span>
+<span class="code-line">   <span class="code-operator">*</span> <span class="code-property">Idempotent</span><span class="code-operator">:</span> whichever outcome arrives first wins<span class="code-operator">.</span></span>
+<span class="code-line">   <span class="code-operator">*</span><span class="code-operator">/</span></span>
+<span class="code-line">  <span class="code-keyword">function</span> <span class="code-function">finalize</span>(<span class="code-property">outcome</span><span class="code-operator">:</span> Outcome)<span class="code-operator">:</span> <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (finished) <span class="code-keyword">return</span>;</span>
+<span class="code-line">    finished <span class="code-operator">=</span> <span class="code-keyword">true</span>;</span>
+<span class="code-line">    _activeStreams<span class="code-operator">.</span><span class="code-keyword">delete</span>(tabId);</span>
+<span class="code-line">    <span class="code-keyword">try</span> { port<span class="code-operator">.</span><span class="code-function">disconnect</span>(); } <span class="code-keyword">catch</span> { <span class="code-comment">/* already disconnected */</span> }</span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-keyword">const</span> live <span class="code-operator">=</span> useStreamStore<span class="code-operator">.</span><span class="code-function">getState</span>()<span class="code-operator">.</span><span class="code-property">streams</span>[tabId];</span>
+<span class="code-line">    <span class="code-keyword">const</span> text <span class="code-operator">=</span> live<span class="code-operator">?</span><span class="code-operator">.</span><span class="code-property">answer</span> <span class="code-operator">??</span> <span class="code-string">''</span>;</span>
+<span class="code-line"></span>
+<span class="code-line">    <span class="code-comment">// A refusal with nothing written is an error the user should see, not an</span></span>
+<span class="code-line">    <span class="code-comment">// empty answer.</span></span>
+<span class="code-line">    <span class="code-keyword">if</span> (outcome<span class="code-operator">.</span><span class="code-property">kind</span> <span class="code-operator">===</span> <span class="code-string">'done'</span> <span class="code-operator">&amp;&amp;</span> outcome<span class="code-operator">.</span><span class="code-property">finishReason</span> <span class="code-operator">===</span> <span class="code-string">'refusal'</span> <span class="code-operator">&amp;&amp;</span> text <span class="code-operator">===</span> <span class="code-string">''</span>) {</span>
+<span class="code-line">      outcome <span class="code-operator">=</span> { <span class="code-property">kind</span><span class="code-operator">:</span> <span class="code-string">'error'</span>, <span class="code-property">errorText</span><span class="code-operator">:</span> <span class="code-function">t</span>(<span class="code-string">'error.refused'</span>), <span class="code-property">errorKey</span><span class="code-operator">:</span> <span class="code-string">'error.refused'</span> };</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">const</span> keepsAnswer <span class="code-operator">=</span> outcome<span class="code-operator">.</span><span class="code-property">kind</span> <span class="code-operator">===</span> <span class="code-string">'done'</span> <span class="code-operator">||</span> (text <span class="code-operator">!==</span> <span class="code-string">''</span> <span class="code-operator">&amp;&amp;</span> (outcome<span class="code-operator">.</span><span class="code-property">kind</span> <span class="code-operator">===</span> <span class="code-string">'aborted'</span> <span class="code-operator">||</span> outcome<span class="code-operator">.</span><span class="code-property">kind</span> <span class="code-operator">===</span> <span class="code-string">'disconnected'</span>));</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这段注释写得很清楚：这是整条流唯一的收尾出口（done / error / 用户停止 / worker 没了），而且是幂等的 —— 谁先到谁说了算。</p>
+              <p class="tl">finished 就是那个闩锁：已经收过尾就直接返回，所以第二条路再来一次也安全。</p>
+              <p class="tl">把这条流从活动表里删掉，然后断开端口 —— 断两次会抛错，所以用 try 包起来。</p>
+              <p class="tl">live 是实时流在界面里的那份快照，text 是到目前为止已经写出来的文字。</p>
+              <p class="tl">这一段处理一个细节：如果模型是拒绝回答（refusal）而且一个字都没写，这不该变成一个空答案，而应该是一个用户看得见的错误。</p>
+              <p class="tl">最后这行决定这段文字留不留：正常结束就留；虽然被打断或断线，但已经有文字了，也留；否则不留。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>一条流可能怎么结束？四种结局，但只有一个出口：</p>
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-actor-5)">✅</div>
+            <h4 class="pattern-title">模型说完了</h4>
+            <p class="pattern-desc">done —— 正常结局。文字存进历史，角标、朗读、分享都能用。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-error)">
+            <div class="pattern-icon" style="background: var(--color-error)">⚠️</div>
+            <h4 class="pattern-title">出错了</h4>
+            <p class="pattern-desc">error —— 错误卡片显示给用户；已经写出来的半截文字还留在屏幕上。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-actor-2)">🛑</div>
+            <h4 class="pattern-title">被打断（两种）</h4>
+            <p class="pattern-desc">用户按了停止（aborted），或者后台 worker 崩了（disconnected）。有字就留，没字就当没发生过。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">「写 UI 的第一原则」</strong>
+            <p>「结束」这件事必须只有一个入口。哪怕有四条路通向它，也必须在同一个函数里汇合、并且能安全地跑第二次。这个项目把这条原则写在了注释的第一行。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════ 屏幕 4 · 角标魔术 ══════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">角标魔术：编号角标是怎么「贴」到文字上的</h2>
+        <p>联网搜索回来的引用，模型给的不是「在这里」这样的文字标记，而是一个位置：「这段文字的第 38 到第 52 个字符」。</p>
+        <p>代码要做的是在那个位置插一个看不见的记号：一个放在 <span class="term" data-definition="Unicode 私有使用区：Unicode 官方留出来给各家自定义的一小块编号空间，官方不定义它的含义。程序拿它来放「只有自己能看懂」的隐形标记。">Unicode 私有使用区</span>（private use area）里的编号 —— 谁都不知道它存在，只有这个扩展自己认得。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line"><span class="code-keyword">export</span> <span class="code-keyword">function</span> <span class="code-function">insertCitationMarkers</span>(<span class="code-property">markdown</span><span class="code-operator">:</span> string, <span class="code-property">citations</span><span class="code-operator">:</span> <span class="code-keyword">readonly</span> WebCitation[])<span class="code-operator">:</span> string {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-operator">!</span>markdown <span class="code-operator">||</span> <span class="code-operator">!</span>citations<span class="code-operator">.</span><span class="code-property">length</span>) <span class="code-keyword">return</span> markdown;</span>
+<span class="code-line">  <span class="code-keyword">const</span> cps <span class="code-operator">=</span> Array<span class="code-operator">.</span><span class="code-keyword">from</span>(markdown);</span>
+<span class="code-line">  <span class="code-keyword">const</span> prefix <span class="code-operator">=</span> <span class="code-keyword">new</span> Array<span class="code-operator">&lt;</span>number<span class="code-operator">&gt;</span>(cps<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">+</span> <span class="code-number">1</span>);</span>
+<span class="code-line">  prefix[<span class="code-number">0</span>] <span class="code-operator">=</span> <span class="code-number">0</span>;</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">let</span> i <span class="code-operator">=</span> <span class="code-number">0</span>; i <span class="code-operator">&lt;</span> cps<span class="code-operator">.</span><span class="code-property">length</span>; i<span class="code-operator">++</span>) prefix[i <span class="code-operator">+</span> <span class="code-number">1</span>] <span class="code-operator">=</span> prefix[i] <span class="code-operator">+</span> cps[i]<span class="code-operator">.</span><span class="code-property">length</span>;</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">const</span> marks <span class="code-operator">=</span> <span class="code-keyword">new</span> Map<span class="code-operator">&lt;</span>number, number[]<span class="code-operator">&gt;</span>();</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> c <span class="code-keyword">of</span> citations) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> end <span class="code-operator">=</span> Math<span class="code-operator">.</span><span class="code-function">trunc</span>(c<span class="code-operator">.</span><span class="code-property">end</span>);</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-operator">!</span>(end <span class="code-operator">&gt;</span> <span class="code-number">0</span>) <span class="code-operator">||</span> end <span class="code-operator">&gt;</span> cps<span class="code-operator">.</span><span class="code-property">length</span>) <span class="code-keyword">continue</span>;</span>
+<span class="code-line">    <span class="code-keyword">const</span> at <span class="code-operator">=</span> <span class="code-function">nudge</span>(cps, end);</span>
+<span class="code-line">    <span class="code-keyword">const</span> list <span class="code-operator">=</span> marks<span class="code-operator">.</span><span class="code-function">get</span>(at);</span>
+<span class="code-line">    <span class="code-keyword">if</span> (list) list<span class="code-operator">.</span><span class="code-function">push</span>(c<span class="code-operator">.</span><span class="code-property">source</span>);</span>
+<span class="code-line">    <span class="code-keyword">else</span> marks<span class="code-operator">.</span><span class="code-function">set</span>(at, [c<span class="code-operator">.</span><span class="code-property">source</span>]);</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">let</span> out <span class="code-operator">=</span> markdown;</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> at <span class="code-keyword">of</span> [<span class="code-operator">.</span><span class="code-operator">.</span><span class="code-operator">.</span><span class="code-property">marks</span><span class="code-operator">.</span><span class="code-function">keys</span>()]<span class="code-operator">.</span><span class="code-function">sort</span>((a, b) <span class="code-operator">=&gt;</span> b <span class="code-operator">-</span> a)) {</span>
+<span class="code-line">    <span class="code-comment">// The marker carries the 1-based display number; `source` is a 0-based</span></span>
+<span class="code-line">    <span class="code-comment">// index into WebResult.sources.</span></span>
+<span class="code-line">    <span class="code-keyword">const</span> text <span class="code-operator">=</span> marks<span class="code-operator">.</span><span class="code-function">get</span>(at)<span class="code-operator">!</span><span class="code-operator">.</span><span class="code-function">map</span>((n) <span class="code-operator">=&gt;</span> <span class="code-string">`</span><span class="code-operator">${</span>MARK_START}<span class="code-operator">${</span>n <span class="code-operator">+</span> <span class="code-number">1</span>}<span class="code-operator">${</span>MARK_END}<span class="code-string">`</span>)<span class="code-operator">.</span><span class="code-function">join</span>(<span class="code-string">''</span>);</span>
+<span class="code-line">    out <span class="code-operator">=</span> out<span class="code-operator">.</span><span class="code-function">slice</span>(<span class="code-number">0</span>, prefix[at]) <span class="code-operator">+</span> text <span class="code-operator">+</span> out<span class="code-operator">.</span><span class="code-function">slice</span>(prefix[at]);</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> out;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这个函数干的事：把「哪几个位置有引用」变成一段带隐形标记的文字。</p>
+              <p class="tl">没内容或没有引用，就原样返回 —— 大多数回答本来就不带引用。</p>
+              <p class="tl">cps 把整篇 Markdown 拆成一个一个的字符（这里按 Unicode <span class="term" data-definition="码位：Unicode 给每个字符编的号。人类说的「第 38 个字」通常指的就是这些编号。">码位</span>拆）。</p>
+              <p class="tl">prefix 是换算表：prefix[i] 就是「第 i 个字符之前一共多少个字符」，后面定位全靠它。</p>
+              <p class="tl">marks 是一张表：位置 → 该位置上的所有来源编号。</p>
+              <p class="tl">对每条引用：算出它在 cps 里的结束位置，越界或没内容的直接跳过。</p>
+              <p class="tl">nudge 会把这个位置往右挪一点点，躲开加粗符号、链接括号和句号 —— 稍后细说。</p>
+              <p class="tl">同一个位置可能有多条引用（三个来源共用一段话），所以用 list 收集起来，而不是互相覆盖。</p>
+              <p class="tl">接下来把标记插进文字：从最右边往左插。</p>
+              <p class="tl">为什么从右往左？因为插一次就会把后面所有字符的下标往后推；从右往左插，前面那些还没插的下标一个都不受影响。</p>
+              <p class="tl">注释解释了编号：标记里带的是给用户看的 1 起始编号，source 本身是从 0 开始的数组下标。</p>
+              <p class="tl">最后把标记拼成一小串文字插到该位置；同一位置的多个标记会被连在一起。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line"><span class="code-comment">/** `\uE000&lt;n&gt;\uE001` marks where source n (1-based) is cited. */</span></span>
+<span class="code-line"><span class="code-keyword">export</span> <span class="code-keyword">const</span> CITATION_MARKER_RE <span class="code-operator">=</span> <span class="code-string">/\uE000(\d{1,3})\uE001/g</span>;</span>
+<span class="code-line"><span class="code-keyword">const</span> MARK_START <span class="code-operator">=</span> <span class="code-string">'\uE000'</span>;</span>
+<span class="code-line"><span class="code-keyword">const</span> MARK_END <span class="code-operator">=</span> <span class="code-string">'\uE001'</span>;</span>
+<span class="code-line"></span>
+<span class="code-line"><span class="code-keyword">const</span> DELIMITERS <span class="code-operator">=</span> <span class="code-keyword">new</span> <span class="code-function">Set</span>([<span class="code-string">'*'</span>, <span class="code-string">'_'</span>, <span class="code-string">'`'</span>, <span class="code-string">'~'</span>]);</span>
+<span class="code-line"><span class="code-comment">/** A link destination longer than this is not one — do not chase its `)`. */</span></span>
+<span class="code-line"><span class="code-keyword">const</span> LINK_DEST_MAX <span class="code-operator">=</span> <span class="code-number">2000</span>;</span>
+<span class="code-line"><span class="code-keyword">const</span> SENTENCE_END <span class="code-operator">=</span> <span class="code-keyword">new</span> <span class="code-function">Set</span>([<span class="code-string">'。'</span>, <span class="code-string">'！'</span>, <span class="code-string">'？'</span>, <span class="code-string">'!'</span>, <span class="code-string">'?'</span>, <span class="code-string">'.'</span>]);</span>
+<span class="code-line"><span class="code-keyword">const</span> CLOSERS <span class="code-operator">=</span> <span class="code-keyword">new</span> <span class="code-function">Set</span>([<span class="code-string">'”'</span>, <span class="code-string">'’'</span>, <span class="code-string">'」'</span>, <span class="code-string">'『'</span>, <span class="code-string">'）'</span>, <span class="code-string">')'</span>, <span class="code-string">'"'</span>, <span class="code-string">"'"</span>, <span class="code-string">'】'</span>, <span class="code-string">'〕'</span>, <span class="code-string">'》'</span>]);</span>
+<span class="code-line"><span class="code-comment">/** How many closing marks a marker may step over. */</span></span>
+<span class="code-line"><span class="code-keyword">const</span> CLOSERS_MAX <span class="code-operator">=</span> <span class="code-number">4</span>;</span></code></pre>
+<pre><code><span class="code-line"><span class="code-keyword">function</span> <span class="code-function">nudge</span>(<span class="code-property">cps</span><span class="code-operator">:</span> string[], <span class="code-property">at</span><span class="code-operator">:</span> number)<span class="code-operator">:</span> number {</span>
+<span class="code-line">  <span class="code-keyword">const</span> prev <span class="code-operator">=</span> cps[at <span class="code-operator">-</span> <span class="code-number">1</span>];</span>
+<span class="code-line">  <span class="code-keyword">const</span> next <span class="code-operator">=</span> cps[at];</span>
+<span class="code-line">  <span class="code-keyword">if</span> (prev <span class="code-operator">!==</span> <span class="code-keyword">undefined</span> <span class="code-operator">&amp;&amp;</span> prev <span class="code-operator">===</span> next <span class="code-operator">&amp;&amp;</span> DELIMITERS<span class="code-operator">.</span><span class="code-function">has</span>(prev)) {</span>
+<span class="code-line">    <span class="code-keyword">let</span> i <span class="code-operator">=</span> at;</span>
+<span class="code-line">    <span class="code-keyword">while</span> (i <span class="code-operator">&lt;</span> cps<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">&amp;&amp;</span> cps[i] <span class="code-operator">===</span> prev) i<span class="code-operator">++</span>;</span>
+<span class="code-line">    <span class="code-keyword">return</span> i;</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">let</span> j <span class="code-operator">=</span> at <span class="code-operator">-</span> <span class="code-number">1</span>; j <span class="code-operator">&gt;=</span> <span class="code-number">0</span> <span class="code-operator">&amp;&amp;</span> at <span class="code-operator">-</span> j <span class="code-operator">&lt;=</span> LINK_DEST_MAX; j<span class="code-operator">--</span>) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> ch <span class="code-operator">=</span> cps[j];</span>
+<span class="code-line">    <span class="code-keyword">if</span> (ch <span class="code-operator">===</span> <span class="code-string">')'</span> <span class="code-operator">||</span> <span class="code-string">/\s/</span><span class="code-operator">.</span><span class="code-function">test</span>(ch)) <span class="code-keyword">break</span>;</span>
+<span class="code-line">    <span class="code-keyword">if</span> (ch <span class="code-operator">===</span> <span class="code-string">'('</span> <span class="code-operator">&amp;&amp;</span> cps[j <span class="code-operator">-</span> <span class="code-number">1</span>] <span class="code-operator">===</span> <span class="code-string">']'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">const</span> close <span class="code-operator">=</span> cps<span class="code-operator">.</span><span class="code-function">indexOf</span>(<span class="code-string">')'</span>, at);</span>
+<span class="code-line">      <span class="code-keyword">return</span> close <span class="code-operator">===</span> <span class="code-operator">-</span><span class="code-number">1</span> <span class="code-operator">||</span> close <span class="code-operator">-</span> j <span class="code-operator">&gt;</span> LINK_DEST_MAX <span class="code-operator">?</span> <span class="code-property">at</span> <span class="code-operator">:</span> close <span class="code-operator">+</span> <span class="code-number">1</span>;</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">let</span> end <span class="code-operator">=</span> at;</span>
+<span class="code-line">  <span class="code-keyword">while</span> (end <span class="code-operator">&lt;</span> cps<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">&amp;&amp;</span> end <span class="code-operator">-</span> at <span class="code-operator">&lt;</span> CLOSERS_MAX <span class="code-operator">&amp;&amp;</span> (CLOSERS<span class="code-operator">.</span><span class="code-function">has</span>(cps[end]) <span class="code-operator">||</span> SENTENCE_END<span class="code-operator">.</span><span class="code-function">has</span>(cps[end]))) end<span class="code-operator">++</span>;</span>
+<span class="code-line">  <span class="code-keyword">return</span> end <span class="code-operator">&gt;</span> at <span class="code-operator">&amp;&amp;</span> <span class="code-function">closesSentence</span>(cps, at, end) <span class="code-operator">?</span> <span class="code-property">end</span> <span class="code-operator">:</span> at;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这个注释直接写明了标记长什么样：私有区的开始符 + 编号 + 结束符。</p>
+              <p class="tl">REGEXP 是渲染时用来把标记从文字里找出来、换成真正的角标链接的。</p>
+              <p class="tl">MARK_START 和 MARK_END 就是那两个隐形字符本身。</p>
+              <p class="tl">DELIMITERS 是加粗、斜体、行内代码的符号 —— 标记不能插在这些符号的中间。</p>
+              <p class="tl">LINK_DEST_MAX：链接地址超过 2000 个字符就不去追它的右括号了 —— 那多半不是链接。</p>
+              <p class="tl">SENTENCE_END 是句子结束符（中英文都算），CLOSERS 是各种右引号和右括号；CLOSERS_MAX 说一个标记最多跨过 4 个收尾符号。</p>
+              <p class="tl">nudge 负责把标记的位置往右挪一点点，让它落在句号之后，而不是「句子中间」。</p>
+              <p class="tl">如果前一个字符和当前字符一样、而且是加粗符号，说明正卡在一段加粗的中间，直接跳到这段符号后面。</p>
+              <p class="tl">这一段在找链接：往回扫，碰到空格或右括号就停；碰到 Markdown 链接的 <code>](</code> 就跳到对应的 <code>)</code> 之后。</p>
+              <p class="tl">最后一段是句号逻辑：往右跳过句末标点和收尾符号，但最多跳 4 个。</p>
+              <p class="tl">只有确认跳过之后确实是一个完整句子的结尾，才挪过去；否则就留在原位。</p>
+            </div>
+          </div>
+        </div>
+
+        <p>要把这个位置算对，有三个细节必须做对：</p>
+        <div class="step-cards stagger-children">
+          <div class="step-card animate-in">
+            <div class="step-num">1</div>
+            <div class="step-body">
+              <strong>码位 vs 字符串下标</strong>
+              <p>API 数的是「字符」（Unicode 码位），JS 的 slice 数的是 <span class="term" data-definition="UTF-16：JavaScript 内部存字符串的方式，一个字符通常占 2 个字节位。字母和汉字各占 1 位，但 emoji 这类符号要占 2 位 —— 于是「第 N 个字符」在两边就对不上了。">UTF-16 单元</span>。答案里只要有一个 <span class="term" data-definition="emoji：那些小表情符号。在计算机里它们常常比一个汉字占更多位置，是「位置错位」的常客。">emoji</span>，所有引用就整体错位一行。prefix[] 数组就是那次换算。</p>
+            </div>
+          </div>
+          <div class="step-card animate-in">
+            <div class="step-num">2</div>
+            <div class="step-body">
+              <strong>从右往左插</strong>
+              <p>插入一次就会把后面所有字符的下标往后推。所以从最右边开始插，前面那些还没插的下标一个都不受影响。</p>
+            </div>
+          </div>
+          <div class="step-card animate-in">
+            <div class="step-num">3</div>
+            <div class="step-body">
+              <strong>同一个位置可能有多条引用</strong>
+              <p>三个来源共用同一段话是常事。用一个 Map 把同一位置的引用聚在一起，一次插进去，而不是互相覆盖。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">ℹ️</div>
+          <div class="callout-content">
+            <strong class="callout-title">「为什么标记只在渲染时插入？」</strong>
+            <p>因为存下来的答案是干净的。复制、朗读、分享、导出都读原文，不会带上一堆看不见的乱码字符。这是「显示层的事，别污染数据层」的典范。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════ 屏幕 5 · 上下文预算 ══════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">上下文预算：文章太长时，丢哪几段？</h2>
+        <p>模型一次能读的字符是有限的，这个上限叫<span class="term" data-definition="context window：模型一次能「看」到的字符上限，像一张桌子，摊开的资料太多就放不下了。">上下文窗口</span>（context window）。文章太长，就得挑着送。</p>
+        <p>挑的依据是 <span class="term" data-definition="BM25：搜索引擎用的打分法 —— 一个词在所有文档里越少见就越说明它重要；某个词在那段里越密集，那段就越相关。">BM25</span> —— 搜索引擎那套「哪个词稀有，哪个段落就相关」的打分法。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line"><span class="code-comment">/** BM25-style relevance of each paragraph to the query. */</span></span>
+<span class="code-line"><span class="code-keyword">export</span> <span class="code-keyword">function</span> <span class="code-function">scoreParagraphs</span>(<span class="code-property">paragraphs</span><span class="code-operator">:</span> string[], <span class="code-property">query</span><span class="code-operator">:</span> string)<span class="code-operator">:</span> number[] {</span>
+<span class="code-line">  <span class="code-keyword">const</span> q <span class="code-operator">=</span> [<span class="code-operator">.</span><span class="code-operator">.</span><span class="code-operator">.</span><span class="code-keyword">new</span> <span class="code-function">Set</span>(<span class="code-function">terms</span>(query))];</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-operator">!</span>q<span class="code-operator">.</span><span class="code-property">length</span>) <span class="code-keyword">return</span> paragraphs<span class="code-operator">.</span><span class="code-function">map</span>(() <span class="code-operator">=&gt;</span> <span class="code-number">0</span>);</span>
+<span class="code-line">  <span class="code-keyword">const</span> docs <span class="code-operator">=</span> paragraphs<span class="code-operator">.</span><span class="code-function">map</span>((p) <span class="code-operator">=&gt;</span> <span class="code-function">terms</span>(p));</span>
+<span class="code-line">  <span class="code-keyword">const</span> avgLen <span class="code-operator">=</span> docs<span class="code-operator">.</span><span class="code-function">reduce</span>((s, d) <span class="code-operator">=&gt;</span> s <span class="code-operator">+</span> d<span class="code-operator">.</span><span class="code-property">length</span>, <span class="code-number">0</span>) <span class="code-operator">/</span> Math<span class="code-operator">.</span><span class="code-function">max</span>(<span class="code-number">1</span>, docs<span class="code-operator">.</span><span class="code-property">length</span>) <span class="code-operator">||</span> <span class="code-number">1</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> df <span class="code-operator">=</span> <span class="code-keyword">new</span> Map<span class="code-operator">&lt;</span>string, number<span class="code-operator">&gt;</span>();</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> d <span class="code-keyword">of</span> docs) <span class="code-keyword">for</span> (<span class="code-keyword">const</span> t <span class="code-keyword">of</span> <span class="code-keyword">new</span> <span class="code-function">Set</span>(d)) df<span class="code-operator">.</span><span class="code-function">set</span>(t, (df<span class="code-operator">.</span><span class="code-function">get</span>(t) <span class="code-operator">??</span> <span class="code-number">0</span>) <span class="code-operator">+</span> <span class="code-number">1</span>);</span>
+<span class="code-line">  <span class="code-keyword">const</span> N <span class="code-operator">=</span> docs<span class="code-operator">.</span><span class="code-property">length</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> k1 <span class="code-operator">=</span> <span class="code-number">1.2</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> b <span class="code-operator">=</span> <span class="code-number">0.75</span>;</span>
+<span class="code-line">  <span class="code-keyword">return</span> docs<span class="code-operator">.</span><span class="code-function">map</span>((d) <span class="code-operator">=&gt;</span> {</span>
+<span class="code-line">    <span class="code-keyword">const</span> tf <span class="code-operator">=</span> <span class="code-keyword">new</span> Map<span class="code-operator">&lt;</span>string, number<span class="code-operator">&gt;</span>();</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> t <span class="code-keyword">of</span> d) tf<span class="code-operator">.</span><span class="code-function">set</span>(t, (tf<span class="code-operator">.</span><span class="code-function">get</span>(t) <span class="code-operator">??</span> <span class="code-number">0</span>) <span class="code-operator">+</span> <span class="code-number">1</span>);</span>
+<span class="code-line">    <span class="code-keyword">let</span> score <span class="code-operator">=</span> <span class="code-number">0</span>;</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> t <span class="code-keyword">of</span> q) {</span>
+<span class="code-line">      <span class="code-keyword">const</span> f <span class="code-operator">=</span> tf<span class="code-operator">.</span><span class="code-function">get</span>(t);</span>
+<span class="code-line">      <span class="code-keyword">if</span> (<span class="code-operator">!</span>f) <span class="code-keyword">continue</span>;</span>
+<span class="code-line">      <span class="code-keyword">const</span> idf <span class="code-operator">=</span> Math<span class="code-operator">.</span><span class="code-function">log</span>(<span class="code-number">1</span> <span class="code-operator">+</span> (N <span class="code-operator">-</span> (df<span class="code-operator">.</span><span class="code-function">get</span>(t) <span class="code-operator">??</span> <span class="code-number">0</span>) <span class="code-operator">+</span> <span class="code-number">0.5</span>) <span class="code-operator">/</span> ((df<span class="code-operator">.</span><span class="code-function">get</span>(t) <span class="code-operator">??</span> <span class="code-number">0</span>) <span class="code-operator">+</span> <span class="code-number">0.5</span>));</span>
+<span class="code-line">      score <span class="code-operator">+=</span> idf <span class="code-operator">*</span> (f <span class="code-operator">*</span> (k1 <span class="code-operator">+</span> <span class="code-number">1</span>)) <span class="code-operator">/</span> (f <span class="code-operator">+</span> k1 <span class="code-operator">*</span> (<span class="code-number">1</span> <span class="code-operator">-</span> b <span class="code-operator">+</span> b <span class="code-operator">*</span> d<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">/</span> avgLen));</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">return</span> score;</span>
+<span class="code-line">  });</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">注释先说清干什么：BM25 风格的相关性打分 —— 每个段落各得一个分数。</p>
+              <p class="tl">把问题拆成不重复的词；一个词都没有就全部给 0 分。</p>
+              <p class="tl">docs 是每一段的分词结果，avgLen 是平均每段多少词。</p>
+              <p class="tl">df 是「文档频率」：这个词在多少个段落里出现过。出现得越普遍，越不值钱。</p>
+              <p class="tl">N 是段落总数；k1 和 b 是搜索界的经典老参数，只负责打分的手感。</p>
+              <p class="tl">对每一段，先数 tf：这个查询词在这段里出现了几次。</p>
+              <p class="tl">idf 是这个词的稀有度：越少见，值越高。</p>
+              <p class="tl">这一行把稀有度和密度相乘，再按段落长度做修正 —— 就是 BM25 的全部秘密。</p>
+              <p class="tl">最后返回每段一个分数：0 分等于跟问题无关。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line"><span class="code-keyword">export</span> <span class="code-keyword">function</span> <span class="code-function">buildPageContext</span>(<span class="code-property">paragraphs</span><span class="code-operator">:</span> string[], <span class="code-property">question</span><span class="code-operator">:</span> string, budget <span class="code-operator">=</span> PAGE_BUDGET_CHARS)<span class="code-operator">:</span> PageContext {</span>
+<span class="code-line">  <span class="code-keyword">const</span> cost <span class="code-operator">=</span> paragraphs<span class="code-operator">.</span><span class="code-function">map</span>((p, i) <span class="code-operator">=&gt;</span> <span class="code-function">label</span>(i, p)<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">+</span> <span class="code-number">2</span>);</span>
+<span class="code-line">  <span class="code-keyword">const</span> total <span class="code-operator">=</span> cost<span class="code-operator">.</span><span class="code-function">reduce</span>((s, c) <span class="code-operator">=&gt;</span> s <span class="code-operator">+</span> c, <span class="code-number">0</span>);</span>
+<span class="code-line">  <span class="code-keyword">if</span> (total <span class="code-operator">&lt;=</span> budget) {</span>
+<span class="code-line">    <span class="code-keyword">return</span> { <span class="code-property">text</span><span class="code-operator">:</span> paragraphs<span class="code-operator">.</span><span class="code-function">map</span>((p, i) <span class="code-operator">=&gt;</span> <span class="code-function">label</span>(i, p))<span class="code-operator">.</span><span class="code-function">join</span>(<span class="code-string">'\n\n'</span>), <span class="code-property">partial</span><span class="code-operator">:</span> <span class="code-keyword">false</span>, <span class="code-property">included</span><span class="code-operator">:</span> paragraphs<span class="code-operator">.</span><span class="code-function">map</span>((_, i) <span class="code-operator">=&gt;</span> i) };</span>
+<span class="code-line">  }</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">const</span> chosen <span class="code-operator">=</span> <span class="code-keyword">new</span> Set<span class="code-operator">&lt;</span>number<span class="code-operator">&gt;</span>();</span>
+<span class="code-line">  <span class="code-keyword">let</span> used <span class="code-operator">=</span> <span class="code-number">0</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> take <span class="code-operator">=</span> (<span class="code-property">i</span><span class="code-operator">:</span> number)<span class="code-operator">:</span> boolean <span class="code-operator">=&gt;</span> {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (i <span class="code-operator">&lt;</span> <span class="code-number">0</span> <span class="code-operator">||</span> i <span class="code-operator">&gt;=</span> paragraphs<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">||</span> chosen<span class="code-operator">.</span><span class="code-function">has</span>(i)) <span class="code-keyword">return</span> <span class="code-keyword">false</span>;</span>
+<span class="code-line">    <span class="code-keyword">if</span> (used <span class="code-operator">+</span> cost[i] <span class="code-operator">&gt;</span> budget) <span class="code-keyword">return</span> <span class="code-keyword">false</span>;</span>
+<span class="code-line">    chosen<span class="code-operator">.</span><span class="code-function">add</span>(i);</span>
+<span class="code-line">    used <span class="code-operator">+=</span> cost[i];</span>
+<span class="code-line">    <span class="code-keyword">return</span> <span class="code-keyword">true</span>;</span>
+<span class="code-line">  };</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">// 1. The opening.</span></span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">let</span> i <span class="code-operator">=</span> <span class="code-number">0</span>; i <span class="code-operator">&lt;</span> paragraphs<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">&amp;&amp;</span> used <span class="code-operator">&lt;</span> budget <span class="code-operator">*</span> HEAD_SHARE; i<span class="code-operator">++</span>) <span class="code-keyword">if</span> (<span class="code-operator">!</span><span class="code-function">take</span>(i)) <span class="code-keyword">break</span>;</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-comment">// 2. Relevant paragraphs with a neighbour each side — or an even sample.</span></span>
+<span class="code-line">  <span class="code-keyword">const</span> scores <span class="code-operator">=</span> <span class="code-function">scoreParagraphs</span>(paragraphs, question);</span>
+<span class="code-line">  <span class="code-keyword">const</span> ranked <span class="code-operator">=</span> scores<span class="code-operator">.</span><span class="code-function">map</span>((s, i) <span class="code-operator">=&gt;</span> [s, i] <span class="code-keyword">as</span> <span class="code-keyword">const</span>)<span class="code-operator">.</span><span class="code-function">filter</span>(([s]) <span class="code-operator">=&gt;</span> s <span class="code-operator">&gt;</span> <span class="code-number">0</span>)<span class="code-operator">.</span><span class="code-function">sort</span>((a, b) <span class="code-operator">=&gt;</span> b[<span class="code-number">0</span>] <span class="code-operator">-</span> a[<span class="code-number">0</span>]);</span>
+<span class="code-line">  <span class="code-keyword">if</span> (ranked<span class="code-operator">.</span><span class="code-property">length</span>) {</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">const</span> [, i] <span class="code-keyword">of</span> ranked) {</span>
+<span class="code-line">      <span class="code-function">take</span>(i);</span>
+<span class="code-line">      <span class="code-function">take</span>(i <span class="code-operator">-</span> <span class="code-number">1</span>);</span>
+<span class="code-line">      <span class="code-function">take</span>(i <span class="code-operator">+</span> <span class="code-number">1</span>);</span>
+<span class="code-line">      <span class="code-keyword">if</span> (used <span class="code-operator">&gt;=</span> budget) <span class="code-keyword">break</span>;</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-operator">!</span>ranked<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">||</span> used <span class="code-operator">&lt;</span> budget <span class="code-operator">*</span> <span class="code-number">0.5</span>) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> remaining <span class="code-operator">=</span> paragraphs<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">-</span> chosen<span class="code-operator">.</span><span class="code-property">size</span>;</span>
+<span class="code-line">    <span class="code-keyword">const</span> stride <span class="code-operator">=</span> Math<span class="code-operator">.</span><span class="code-function">max</span>(<span class="code-number">1</span>, Math<span class="code-operator">.</span><span class="code-function">round</span>(total <span class="code-operator">/</span> Math<span class="code-operator">.</span><span class="code-function">max</span>(<span class="code-number">1</span>, budget <span class="code-operator">-</span> used)));</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">let</span> i <span class="code-operator">=</span> <span class="code-number">0</span>; i <span class="code-operator">&lt;</span> paragraphs<span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">&amp;&amp;</span> remaining <span class="code-operator">&gt;</span> <span class="code-number">0</span>; i <span class="code-operator">+=</span> stride) <span class="code-function">take</span>(i);</span>
+<span class="code-line">    <span class="code-keyword">for</span> (<span class="code-keyword">let</span> i <span class="code-operator">=</span> <span class="code-number">0</span>; i <span class="code-operator">&lt;</span> paragraphs<span class="code-operator">.</span><span class="code-property">length</span>; i<span class="code-operator">++</span>) <span class="code-function">take</span>(i); <span class="code-comment">// fill what still fits, in order</span></span>
+<span class="code-line">  }</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">budget 是这次最多能塞多少字符进去。cost 是每一段贴上 [#N] 标签之后的实际长度。</p>
+              <p class="tl">先把所有段的成本加起来，得到 total。</p>
+              <p class="tl">如果全部加起来还没超预算 —— 恭喜，整篇文章原样送进去，不用挑。</p>
+              <p class="tl">chosen 记下已经收下的段落编号，used 记下已经用掉的字符数。</p>
+              <p class="tl">take 是一道门：这个段落收过没有？会不会超预算？两道都过才收，收了就记账。</p>
+              <p class="tl">第一层：开头。按 HEAD_SHARE（约 15%）留出预算给文章开头 —— 开头通常交代背景，最该先读。</p>
+              <p class="tl">第二层：相关段落。scoreParagraphs 给每段打分，ranked 把有分的段落按分数从高到低排好。</p>
+              <p class="tl">然后每收下一段高分的，就顺手把它的左右邻居也各收一段 —— 有上下文才读得懂。</p>
+              <p class="tl">第三层：如果还是没填到预算的一半，或者根本没有相关的段落，就按固定步长均匀抽样。</p>
+              <p class="tl">最后再从头到尾扫一遍，把还能塞进去的按原文顺序补上。</p>
+              <p class="tl">这就叫「按相关性挑」，而不是「从后面砍」。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <code class="badge-code">① 开头 15%</code>
+            <span class="badge-desc">交代背景的部分，永远值得先给模型看</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">② 相关段落 + 左右邻居</code>
+            <span class="badge-desc">BM25 得分高的，连着上下文一起收</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">③ 均匀抽样兜底</code>
+            <span class="badge-desc">实在找不到相关的，就按固定步长铺一遍全文</span>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">「旧版本的做法是砍尾巴」</strong>
+            <p>超出上限就从后面截断，结果是「文章后面三分之二全丢了」。现在改成按相关性挑，同样的预算下能答出更多问题。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════ 屏幕 6 · 语音接力赛 ══════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">语音接力赛：顺序不能乱</h2>
+        <p>朗读一条长答案，要把它切成几段、分别合成音频，再一段段播出去。这就像接力赛：每一棒都得按顺序交到下一棒手里，交棒顺序错了，听众听到的就是一段乱序的话。</p>
+
+        <div class="flow-steps">
+          <div class="flow-step">
+            <div class="flow-step-num">1</div>
+            <p>文字切成段</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">2</div>
+            <p>最多 2 段并发合成</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">3</div>
+            <p>完成的段严格按顺序交付</p>
+          </div>
+          <div class="flow-arrow">→</div>
+          <div class="flow-step">
+            <div class="flow-step-num">4</div>
+            <p>各自解码后排队播放</p>
+          </div>
+        </div>
+
+        <p>第一棒最容易被忽略：怎么切段。切段规则必须是<span class="term" data-definition="缓存键：用来查缓存的身份证。同一个键 = 同一份内容，命中就直接用旧货。键算得不一样，缓存就永远命不中，等于白存。">缓存键</span>（cache key）的一部分，所以它必须<span class="term" data-definition="确定性：同样的输入永远得到同样的输出。像切蛋糕时先定好刀法，切出来的块就永远一样。">确定</span>得不能有半点玄学。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"> <span class="code-operator">*</span> Exclusive end index <span class="code-keyword">of</span> the next cut within <span class="code-string">`text`</span> starting at <span class="code-string">`from`</span>, or <span class="code-operator">-</span><span class="code-number">1</span></span>
+<span class="code-line"> <span class="code-operator">*</span> when no complete segment is available yet<span class="code-operator">.</span> <span class="code-property">Deterministic</span> and prefix<span class="code-operator">-</span><span class="code-property">local</span><span class="code-operator">:</span></span>
+<span class="code-line"> <span class="code-operator">*</span> cut after the first sentence end at<span class="code-operator">/</span>after the budget, or hard<span class="code-operator">-</span>cut at the cap<span class="code-operator">.</span></span>
+<span class="code-line"> <span class="code-operator">*</span><span class="code-operator">/</span></span>
+<span class="code-line"><span class="code-keyword">export</span> <span class="code-keyword">function</span> <span class="code-function">nextCutEnd</span>(<span class="code-property">text</span><span class="code-operator">:</span> string, <span class="code-keyword">from</span><span class="code-operator">:</span> number, <span class="code-property">isFirst</span><span class="code-operator">:</span> boolean)<span class="code-operator">:</span> number {</span>
+<span class="code-line">  <span class="code-keyword">const</span> budget <span class="code-operator">=</span> isFirst <span class="code-operator">?</span> <span class="code-property">FIRST_SEGMENT_CHARS</span> <span class="code-operator">:</span> SEGMENT_CHARS;</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">let</span> i <span class="code-operator">=</span> <span class="code-keyword">from</span>; i <span class="code-operator">&lt;</span> text<span class="code-operator">.</span><span class="code-property">length</span>; i<span class="code-operator">++</span>) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> len <span class="code-operator">=</span> i <span class="code-operator">+</span> <span class="code-number">1</span> <span class="code-operator">-</span> <span class="code-keyword">from</span>;</span>
+<span class="code-line">    <span class="code-keyword">if</span> (SENTENCE_ENDS<span class="code-operator">.</span><span class="code-function">includes</span>(text[i]) <span class="code-operator">&amp;&amp;</span> len <span class="code-operator">&gt;=</span> budget) <span class="code-keyword">return</span> i <span class="code-operator">+</span> <span class="code-number">1</span>;</span>
+<span class="code-line">    <span class="code-keyword">if</span> (len <span class="code-operator">&gt;=</span> MAX_SEGMENT_CHARS) <span class="code-keyword">return</span> i <span class="code-operator">+</span> <span class="code-number">1</span>;</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> <span class="code-operator">-</span><span class="code-number">1</span>;</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">注释说明这个函数的契约：从 from 开始，在 text 里找下一刀切在哪儿，返回切点位置；还没有完整的一段就返回 -1。</p>
+              <p class="tl">重点是「确定」和「只看前缀」：同样的文字、同样的起点，永远切在同一处。</p>
+              <p class="tl">第一段用短一点的预算，后面的用标准预算。</p>
+              <p class="tl">从 from 往后一个个字符看：已经切到预算长度，而且这个字符是句子结束符 —— 就切在它后面。</p>
+              <p class="tl">如果一直找不到句子结束符，但长度已经到上限，就硬切。</p>
+              <p class="tl">这个 -1 的意思是「还没凑够一段」，调用方会等着继续攒。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line">  <span class="code-comment">/** Deliver completed segments strictly in order, as one mp3 each. */</span></span>
+<span class="code-line">  <span class="code-keyword">private</span> <span class="code-function">deliverReady</span>()<span class="code-operator">:</span> <span class="code-keyword">void</span> {</span>
+<span class="code-line">    <span class="code-keyword">while</span> (<span class="code-keyword">this</span><span class="code-operator">.</span><span class="code-property">nextDeliver</span> <span class="code-operator">&lt;</span> <span class="code-keyword">this</span><span class="code-operator">.</span><span class="code-property">segs</span><span class="code-operator">.</span><span class="code-property">length</span> <span class="code-operator">&amp;&amp;</span> <span class="code-keyword">this</span><span class="code-operator">.</span><span class="code-property">segs</span>[<span class="code-keyword">this</span><span class="code-operator">.</span><span class="code-property">nextDeliver</span>]<span class="code-operator">.</span><span class="code-property">state</span> <span class="code-operator">===</span> <span class="code-string">'ready'</span>) {</span>
+<span class="code-line">      <span class="code-keyword">const</span> s <span class="code-operator">=</span> <span class="code-keyword">this</span><span class="code-operator">.</span><span class="code-property">segs</span>[<span class="code-keyword">this</span><span class="code-operator">.</span><span class="code-property">nextDeliver</span>];</span>
+<span class="code-line">      <span class="code-keyword">if</span> (s<span class="code-operator">.</span><span class="code-property">byteLen</span> <span class="code-operator">&gt;</span> <span class="code-number">0</span>) <span class="code-keyword">this</span><span class="code-operator">.</span><span class="code-property">opts</span><span class="code-operator">.</span><span class="code-function">onSegmentAudio</span>(<span class="code-function">concatBytes</span>(s<span class="code-operator">.</span><span class="code-property">bytes</span>));</span>
+<span class="code-line">      s<span class="code-operator">.</span><span class="code-property">bytes</span> <span class="code-operator">=</span> [];</span>
+<span class="code-line">      s<span class="code-operator">.</span><span class="code-property">state</span> <span class="code-operator">=</span> <span class="code-string">'delivered'</span>;</span>
+<span class="code-line">      <span class="code-keyword">this</span><span class="code-operator">.</span><span class="code-property">nextDeliver</span><span class="code-operator">++</span>;</span>
+<span class="code-line">    }</span>
+<span class="code-line">  }</span></code></pre>
+<pre><code><span class="code-line"><span class="code-comment">/**</span></span>
+<span class="code-line"> <span class="code-operator">*</span> Take one completed segment<span class="code-string">'s mp3 — delivered strictly in order by the</span></span>
+<span class="code-line"> <span class="code-operator">*</span> engine — and queue it <span class="code-keyword">for</span> decoding <span class="code-operator">+</span> scheduling<span class="code-operator">.</span></span>
+<span class="code-line"> <span class="code-operator">*</span></span>
+<span class="code-line"> <span class="code-operator">*</span> The placeholder is pushed synchronously BEFORE the first <span class="code-keyword">await</span>, so <span class="code-string">`_segs`</span></span>
+<span class="code-line"> <span class="code-operator">*</span> order always equals DELIVERY order<span class="code-operator">.</span> <span class="code-property">decodeAudioData</span> is concurrent and may</span>
+<span class="code-line"> <span class="code-operator">*</span> complete out <span class="code-keyword">of</span> <span class="code-function">order</span> (a longer segment decodes slower); pumpSchedule only</span>
+<span class="code-line"> <span class="code-operator">*</span> advances past decoded entries, so playback order can never scramble<span class="code-operator">.</span></span>
+<span class="code-line"> <span class="code-operator">*</span><span class="code-operator">/</span></span>
+<span class="code-line"><span class="code-keyword">async</span> <span class="code-keyword">function</span> <span class="code-function">receiveSegment</span>(<span class="code-property">bytes</span><span class="code-operator">:</span> ArrayBuffer)<span class="code-operator">:</span> Promise<span class="code-operator">&lt;</span><span class="code-keyword">void</span><span class="code-operator">&gt;</span> {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-operator">!</span>ttsPlaying) <span class="code-keyword">return</span>;</span>
+<span class="code-line">  <span class="code-keyword">const</span> <span class="code-property">seg</span><span class="code-operator">:</span> SegEntry <span class="code-operator">=</span> { <span class="code-property">start</span><span class="code-operator">:</span> <span class="code-number">0</span>, <span class="code-property">duration</span><span class="code-operator">:</span> <span class="code-number">0</span>, <span class="code-property">buffer</span><span class="code-operator">:</span> <span class="code-keyword">null</span>, <span class="code-property">scheduled</span><span class="code-operator">:</span> <span class="code-keyword">false</span>, <span class="code-property">dead</span><span class="code-operator">:</span> <span class="code-keyword">false</span> };</span>
+<span class="code-line">  _segs<span class="code-operator">.</span><span class="code-function">push</span>(seg); <span class="code-comment">// synchronous: _segs order == delivery order</span></span>
+<span class="code-line">  _decoding<span class="code-operator">++</span>;</span>
+<span class="code-line">  <span class="code-keyword">try</span> {</span>
+<span class="code-line">    <span class="code-keyword">let</span> <span class="code-property">buffer</span><span class="code-operator">:</span> AudioBuffer;</span>
+<span class="code-line">    <span class="code-keyword">try</span> {</span>
+<span class="code-line">      <span class="code-keyword">const</span> ctx <span class="code-operator">=</span> <span class="code-function">ensureCtx</span>();</span>
+<span class="code-line">      <span class="code-comment">// decodeAudioData detaches its input; the engine's buffer is a fresh copy</span></span>
+<span class="code-line">      <span class="code-comment">// per segment, slice anyway so a retry/decode quirk can't bite the caller.</span></span>
+<span class="code-line">      buffer <span class="code-operator">=</span> <span class="code-keyword">await</span> ctx<span class="code-operator">.</span><span class="code-function">decodeAudioData</span>(bytes<span class="code-operator">.</span><span class="code-function">slice</span>(<span class="code-number">0</span>));</span>
+<span class="code-line">    } <span class="code-keyword">catch</span> (e) {</span>
+<span class="code-line">      <span class="code-comment">// A single bad segment (transient stream corruption) skips — playback</span></span>
+<span class="code-line">      <span class="code-comment">// continuity beats dying mid-message. Marked dead so it doesn't block</span></span>
+<span class="code-line">      <span class="code-comment">// the ordered queue forever.</span></span>
+<span class="code-line">      console<span class="code-operator">.</span><span class="code-function">error</span>(<span class="code-string">'[TTS] decode failed, skipping segment'</span>, e);</span>
+<span class="code-line">      seg<span class="code-operator">.</span><span class="code-property">dead</span> <span class="code-operator">=</span> <span class="code-keyword">true</span>;</span>
+<span class="code-line">      <span class="code-function">pumpSchedule</span>(updateBtnState);</span>
+<span class="code-line">      <span class="code-keyword">return</span>;</span>
+<span class="code-line">    }</span>
+<span class="code-line">    <span class="code-keyword">if</span> (<span class="code-operator">!</span>ttsPlaying) <span class="code-keyword">return</span>; <span class="code-comment">// stopped while decoding</span></span>
+<span class="code-line">    seg<span class="code-operator">.</span><span class="code-property">buffer</span> <span class="code-operator">=</span> buffer;</span>
+<span class="code-line">    seg<span class="code-operator">.</span><span class="code-property">duration</span> <span class="code-operator">=</span> buffer<span class="code-operator">.</span><span class="code-property">duration</span>;</span>
+<span class="code-line">    <span class="code-function">pumpSchedule</span>(updateBtnState);</span>
+<span class="code-line">  } <span class="code-keyword">finally</span> {</span>
+<span class="code-line">    _decoding <span class="code-operator">=</span> Math<span class="code-operator">.</span><span class="code-function">max</span>(<span class="code-number">0</span>, _decoding <span class="code-operator">-</span> <span class="code-number">1</span>); <span class="code-comment">// a stale decode may outlive a stop</span></span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">注释一句话：完成的段严格按顺序交出去，一段一个完整 mp3。</p>
+              <p class="tl">nextDeliver 是「下一个该交的」；只要这一段还是 ready 状态，就继续交。</p>
+              <p class="tl">有内容才交（空的跳过），交完就清空字节、状态改成 delivered，指针前进一格。</p>
+              <p class="tl">这个 while 的作用是：哪怕第 3 段先解好，也得等第 1、2 段交完。</p>
+              <p class="tl">接下来是播放器这一侧：注释先讲清职责 —— 拿到一段已经完成的音频（引擎保证按顺序交来），排队去解码和播放。</p>
+              <p class="tl">注释是重点：<span class="term" data-definition="placeholder：先占好位置的空壳，等真正的东西到了再填上。像餐厅先摆好号牌，客人一来直接入座。">占位符</span>在第一个 <span class="term" data-definition="await：代码里表示「先等这个异步操作出结果」。在这一行里，await 之前的东西是同步执行的 —— 这正是占位符能保住顺序的原因。">await</span> 之前就同步塞进队列，所以 _segs 的顺序永远等于交付顺序。</p>
+              <p class="tl">decodeAudioData 是并发的，可能乱序完成（长段解得慢）；pumpSchedule 只肯往前走到已经解好的那一段，所以播放顺序不可能乱。</p>
+              <p class="tl">if (!ttsPlaying) return —— 都不在播了，这段就丢掉。</p>
+              <p class="tl">seg 是这一段在队列里的位置：还没解码、还没排期。</p>
+              <p class="tl">_segs.push(seg) 是同步的 —— 这一行是整个顺序保证的基石。</p>
+              <p class="tl">_decoding 是正在解码的段数，用来判断「是不是真的都放完了」。</p>
+              <p class="tl">decodeAudioData 会把传进去的数组「detach」（搬走原来的内存），所以先 slice 一份副本，免得调用方手里的数据被搬空。</p>
+              <p class="tl">catch 里：一个坏段（比如传输时数据损坏）就跳过，不让整条朗读死掉 —— 播放连续比完美更重要。</p>
+              <p class="tl">标记为 dead 之后它就不会永远堵住队列。</p>
+              <p class="tl">如果解码的这段路上用户按了停止，就直接丢掉。</p>
+              <p class="tl">解好了：填上音频和时长，然后叫醒播放器去排期。</p>
+              <p class="tl">finally 里把正在解码的计数减回去 —— 解码可能比「停止」还慢。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-accent animate-in">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">「这个项目被坑过一次」</strong>
+            <p>原来用 MediaSource 把好几段分别编码的 mp3 拼进同一条时间线。Chrome 会在播放头下面「修复」时间线，结果就是「第一次播放会跳到下一段」。改成每段独立解码、各自排期后，跳跃在物理上不可能发生。先理解问题为什么发生，再选方案 —— 这是 AI 最容易欠缺的判断力。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-warning animate-in">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">这一棒上还留着一个真 bug</strong>
+            <p>规则本身是对的：<code>nextCutEnd</code> 确实是确定性的。但「边收边切」和「一次性切完」两条路喂进去的<strong>不是同一份文本</strong>——流式那条路每来一个字就把整个缓冲区重新洗一遍（去 Markdown、删代码块），文本会越洗越短，于是「已经念到哪」的下标就错位了。代码块后面的正文会被悄悄吞掉。</p>
+            <p>下一模块的「陷阱六」把它拆开看：<strong>注释是承诺，不是证据</strong>。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════ 屏幕 7 · 两个窗口 ══════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">两个窗口，一份对话</h2>
+        <p>这个扩展的侧边栏和一个「全屏标签页」是两个独立的页面进程，它们看的是同一个标签页的对话。</p>
+        <p>同步靠两样东西：<code>chrome.storage.session</code> 当总线（一个所有页面都读得到的临时存储），正在流式输出的内容则用运行时消息转发过去。</p>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-1)">
+            <div class="pattern-icon" style="background: var(--color-actor-1)">🏃</div>
+            <h4 class="pattern-title">拥有者</h4>
+            <p class="pattern-desc">打开了 ai-chat 端口的那个页面。它正在跑回答，所以它说了算，不采纳别人发来的旗标。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-actor-2)">👀</div>
+            <h4 class="pattern-title">旁观者</h4>
+            <p class="pattern-desc">另一个窗口。它采纳拥有者发来的忙碌旗标，安静地看着，不插话。</p>
+          </div>
+        </div>
+
+        <p>所以规则就一句话：<strong>拥有者不采纳别人的 flag，旁观者采纳。</strong></p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+<pre><code><span class="code-line"><span class="code-keyword">export</span> <span class="code-keyword">function</span> <span class="code-function">applyRemoteTabState</span>(<span class="code-property">tabId</span><span class="code-operator">:</span> number, <span class="code-property">remote</span><span class="code-operator">:</span> TabState)<span class="code-operator">:</span> <span class="code-keyword">void</span> {</span>
+<span class="code-line">  <span class="code-keyword">const</span> ts <span class="code-operator">=</span> core<span class="code-operator">.</span><span class="code-function">getStateForTab</span>(tabId);</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-operator">!</span>ts) <span class="code-keyword">return</span>;</span>
+<span class="code-line"></span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-operator">!</span><span class="code-function">ownsGeneration</span>(tabId)) ts<span class="code-operator">.</span><span class="code-property">isGenerating</span> <span class="code-operator">=</span> <span class="code-operator">!</span><span class="code-operator">!</span>remote<span class="code-operator">.</span><span class="code-property">isGenerating</span>;</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-operator">!</span>ts<span class="code-operator">.</span><span class="code-property">quizSession</span><span class="code-operator">?</span><span class="code-operator">.</span><span class="code-property">generating</span> <span class="code-operator">&amp;&amp;</span> <span class="code-operator">!</span>remote<span class="code-operator">.</span><span class="code-property">quizSession</span><span class="code-operator">?</span><span class="code-operator">.</span><span class="code-property">generating</span>) {</span>
+<span class="code-line">    ts<span class="code-operator">.</span><span class="code-property">quizSession</span> <span class="code-operator">=</span> remote<span class="code-operator">.</span><span class="code-property">quizSession</span>;</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-comment">// isPodcastGenerating is window-local (audio dies with its page): never</span></span>
+<span class="code-line">  <span class="code-comment">// taken from the wire.</span></span></code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">applyRemoteTabState：把另一个窗口发来的状态铺到这个窗口上。tabId 是哪个标签页的对话。</p>
+              <p class="tl">这个窗口里没有这个标签页的状态，就没得可同步，直接返回。</p>
+              <p class="tl">关键的不对称在这里：只有「不是拥有者」的时候，才采纳别人的 isGenerating。</p>
+              <p class="tl">拥有者 = 打开了 ai-chat 端口的那个页面。它正在跑回答，所以它说了算，不接受远程发来的旗标。</p>
+              <p class="tl">小测验的状态：两边都没在出题的时候，才接受对方的。</p>
+              <p class="tl">最后一段注释：播客的播放状态是窗口本地的（声音跟着页面一起死），所以永远不从线上拿。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="callout callout-info animate-in">
+          <div class="callout-icon">ℹ️</div>
+          <div class="callout-content">
+            <strong class="callout-title">「flag 是锁，不是数据」</strong>
+            <p>isGenerating 在这里的角色不是「答案内容」，而是「这个对话正忙，别插队」。这是一个用状态位实现<span class="term" data-definition="mutex：互斥锁。一把只允许一个人持有的锁 —— 谁拿到锁，别人就得等。状态位实现互斥锁，是最简单也最常用的一种。">互斥锁</span>的经典例子 —— 第二个窗口因此没法往同一段对话里插一句话。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════════ 屏幕 8 · 小测验 ══════════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">小测验：这些招式的共同点</h2>
+        <p>三道题，都不是考你记不记得，而是考你遇到新情况会怎么办。</p>
+
+        <div class="quiz-container" id="quiz-module5">
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="正是。朗读和下载共用同一套音频缓存，而缓存键是按「段」算的 —— 两边切段的位置只要有一丁点不同，缓存就永远命中不了，等于白存。而且下载路径不走播放器，所以它得自己处理分段、顺序和完整性。"
+               data-explanation-wrong="A 的看门狗管的是「模型不吐字」，跟导出音频没关系。C 加重试次数反而更糟：已经生成好的音频重试只会重复扣费。真正的风险在切段 —— 同一段文字切两次能拼出不同的音频，缓存就废了。">
+            <h3 class="quiz-question">你要加一个新功能：把答案导出成语音文件（和朗读按钮一样的效果）。哪一条「保险」对它最相关？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>也加一个 90 秒看门狗，模型不吐字就中止</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>切段规则必须和朗读路径完全一致，否则缓存白存</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>把重试次数从 2 提到 5，生成失败就多试几次</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-a"
+               data-explanation-right="对。看门狗每来一个字节就重新计时；90 秒一个字都没有，就判定这条流死了，主动 abort 掉并报「流超时」。没有它，端口既不报错也不结束，界面就会永远转圈。"
+               data-explanation-wrong="B 自动重试只在「一个字都没吐」的传输层失败时才触发，而且超时之后重试也还是超时 —— 它治不了「卡住」。C 幂等收尾解决的是「收尾别做两遍」，前提是得有个收尾发生；卡住的时候连收尾都没有。真正兜住这种情况的只有看门狗。">
+            <h3 class="quiz-question">模型服务在你提问后一直连着、不返回任何内容，界面一直转圈。项目里已经加了什么防护？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>看门狗：90 秒没有字节就中止，并报「流超时」</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>自动重试：第一次断了就自动再发一次</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>幂等收尾：结束这件事只会被执行一次</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-a"
+               data-explanation-right="对。API 说的「第 38 到第 52 个字符」是 Unicode 码位，而 JS 的 slice 数的是 UTF-16 单元 —— 一个 emoji 在 JS 里占 2 个位置，引用就整体错位。修法就是像 prefix[] 那样先做一次换算。"
+               data-explanation-wrong="B 从右往左插恰恰是为了避免错位（后面字符的下标被推走了，前面没被推）。C 是对的但方向反了 —— 记号只在渲染时插入是刻意设计：存下来的答案保持干净，复制、朗读、分享、导出都不会带上一堆看不见的乱码。错位的真正原因是两边计数单位不一样。">
+            <h3 class="quiz-question">某次回答里出现了一个 emoji，随后所有引用角标都指错了位置。最可能的根因是？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>API 用 Unicode 码位计数，JS 的字符串下标却是 UTF-16 单元</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>角标是从右往左插入的，所以插入顺序反了</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>引用角标只在渲染时插入，数据层忘了同步更新</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button class="quiz-check-btn" onclick="checkQuiz('quiz-module5')">看看我答对没有</button>
+          <button class="quiz-reset-btn" onclick="resetQuiz('quiz-module5')">再想一次</button>
+        </div>
+
+        <p>这三道题指向同一件事：<strong>网络会断，模型会慢，用户会多点几下。</strong>这个项目最值钱的不是功能，是这些看起来多余的保险和顺序魔法。</p>
+      </section>
+
+    </div>
+  </div>
+</section>

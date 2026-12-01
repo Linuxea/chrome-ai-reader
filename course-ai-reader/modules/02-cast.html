@@ -1,0 +1,377 @@
+<section class="module" id="module-2" style="background: var(--color-bg-warm)">
+  <div class="module-content">
+    <header class="module-header animate-in">
+      <span class="module-number">02</span>
+      <h1 class="module-title">认识演员：四个角色与它们的边界</h1>
+      <p class="module-subtitle">上一模块我们追了一个包裹走完全程。这一模块给路上遇到的每个人发一张名片——他们是谁、管什么、边界在哪。</p>
+    </header>
+
+    <div class="module-body">
+
+      <!-- ══════════ SCREEN 1 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">为什么这个项目被切成四块？</h2>
+
+        <p>普通网页应用是一个文件；Chrome 扩展（<span class="term" data-definition="扩展（extension）就是装进浏览器里的小程序：它能往网页里插内容，也能在你点它图标后弹出自己的页面。这个项目就是其中一个。">extension</span>，规则叫 <span class="term" data-definition="Manifest V3（简称 MV3）是 Chrome 给扩展定的第三代规矩：后台必须用 service worker，权限要写清楚，扩展页面不能随便加载远程脚本。">Manifest V3</span>）却被浏览器拆成好几个互不相连的「进程」——侧边栏页、网页里的<span class="term" data-definition="内容脚本（content script）是一段被注入到网页里、跟网页代码一起跑的脚本。所以它是唯一能碰到文章 DOM 的角色。">内容脚本</span>、<span class="term" data-definition="后台 worker（service worker）是扩展里没有界面的常驻后台脚本：浏览器按需唤醒它，干完活可能又让它休眠。">后台 worker</span>、设置页。</p>
+
+        <p>它们之间不能互相 <span class="term" data-definition="import 就是「把另一个文件里的东西拿过来用」。在普通网页项目里这很自由，但扩展的各个部分之间不能用它——这正是本课要讲的边界。">import</span>，只能通过浏览器给的「<span class="term" data-definition="消息通道（port）是浏览器为扩展各部分准备的长连接，像一条拉好的电话线：发消息过去，不用等对方立刻回。">消息通道</span>」说话。所以「这段逻辑该放哪」不是审美问题，是架构问题。</p>
+
+        <div class="arch-diagram animate-in">
+          <div class="arch-zone arch-zone-browser">
+            <h4 class="arch-zone-label">浏览器里的三个世界</h4>
+            <div class="arch-component" data-desc="你看到的那个聊天窗。它是独立的一个网页，和你正在读的文章完全隔离。">
+              <div class="arch-icon">🖥️</div>
+              <span>侧边栏 panel/</span>
+            </div>
+            <div class="arch-component" data-desc="偷偷跑在文章页面里的脚本。它是唯一能看见文章 DOM（网页的结构树）的角色。">
+              <div class="arch-icon">📄</div>
+              <span>网页内容脚本 content/</span>
+            </div>
+            <div class="arch-component" data-desc="没有界面的常驻后台。它是唯一能安全地拿 API 密钥、并且能在侧边栏关掉后继续干活的地方。">
+              <div class="arch-icon">⚙️</div>
+              <span>后台 worker background/</span>
+            </div>
+          </div>
+
+          <div class="arch-zone arch-zone-external">
+            <h4 class="arch-zone-label">浏览器之外</h4>
+            <div class="arch-component" data-desc="DeepSeek / OpenAI 兼容服务 / Anthropic。真正产生文字的地方。">
+              <div class="arch-icon">🤖</div>
+              <span>模型 API</span>
+            </div>
+            <div class="arch-component" data-desc="把文字变成语音。TTS 是 text-to-speech（文字转语音）的缩写。">
+              <div class="arch-icon">🔊</div>
+              <span>火山引擎 TTS</span>
+            </div>
+            <div class="arch-component" data-desc="三个区：local（只在这台机器）、sync（跟着账号走）、session（关掉浏览器就没）。">
+              <div class="arch-icon">💾</div>
+              <span>你的浏览器存储</span>
+            </div>
+          </div>
+
+          <div class="arch-description" id="arch-desc">点任意一块，看它负责什么</div>
+        </div>
+
+        <div class="callout callout-accent">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">为什么必须有后台 worker？</strong>
+            <p>侧边栏本身就是个网页——你把它关掉，代码也就跟着没了。更要紧的是，网页里的 JS 不该碰你的 <span class="term" data-definition="API 是程序之间约定的对话方式：请求过去、数据回来。模型 API 就是这个扩展跟 DeepSeek 说话的那扇门。">API</span> 密钥（那个页面本身可能就是恶意的）。worker 是浏览器专门给扩展留的「保险箱」。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ SCREEN 2 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">编辑部里每个人管什么</h2>
+
+        <p>把它当成一家新闻编辑部：驻站记者在前线采编、编辑在台前跟读者说话、主编在后台调度、通讯社在外面供稿。四个代码角色，正好一一对上。</p>
+
+        <div class="icon-rows stagger-children">
+          <div class="icon-row animate-in">
+            <div class="icon-circle" style="background: var(--color-actor-1)">🧑‍💻</div>
+            <div>
+              <strong>侧边栏 panel/</strong>
+              <p>你看到的一切：聊天窗口、快捷按钮、设置里的各种开关。</p>
+            </div>
+          </div>
+          <div class="icon-row animate-in">
+            <div class="icon-circle" style="background: var(--color-actor-2)">🔍</div>
+            <div>
+              <strong>网页内容脚本 content/</strong>
+              <p>钻进你正在读的那篇文章里，提取正文、划线、显示批注气泡。</p>
+            </div>
+          </div>
+          <div class="icon-row animate-in">
+            <div class="icon-circle" style="background: var(--color-actor-3)">🧭</div>
+            <div>
+              <strong>后台 worker background/</strong>
+              <p>总调度：转发请求给模型、接通 <span class="term" data-definition="TTS = text to speech，文字转语音。模型答完字之后，还可以把它念出来给你听。">TTS</span>、管理右键菜单、存高亮到数据库。</p>
+            </div>
+          </div>
+          <div class="icon-row animate-in">
+            <div class="icon-circle" style="background: var(--color-actor-4)">⚙️</div>
+            <div>
+              <strong>设置页 options/</strong>
+              <p>另一个独立页面，专门放配置项。它和侧边栏不共享任何代码。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <code class="badge-code">说 · 看 · 跑 · 配</code>
+            <span class="badge-desc">一句话总结：侧边栏管「说」，内容脚本管「看」，worker 管「跑」，设置页管「配」。</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ SCREEN 3 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">边界是用工具强制的，不是靠自觉</h2>
+
+        <p>嘴上约定「各司其职」没用——人总会手滑。所以这个项目把层级规矩写进一个专门的检查工具：<span class="term" data-definition="依赖检查器（dependency-cruiser）是一个读 import 关系的工具：它按规则判定「这个 import 该不该存在」，让规矩不再只停留在文档里。">依赖检查器</span>（dependency-cruiser）。</p>
+
+        <div class="file-tree animate-in">
+          <div class="ft-folder open">
+            <span class="ft-name">src/</span>
+            <div class="ft-children">
+              <div class="ft-folder">
+                <span class="ft-name">shared/</span>
+                <span class="ft-desc">纯数据 + 工具函数，任何人都能用（提示词、协议、Markdown 清洗、IndexedDB）</span>
+              </div>
+              <div class="ft-folder">
+                <span class="ft-name">platform/</span>
+                <span class="ft-desc">唯一允许碰 chrome.* 的地方（设置、端口、消息、标签页）</span>
+              </div>
+              <div class="ft-folder">
+                <span class="ft-name">panel/</span>
+                <span class="ft-desc">侧边栏 React 应用</span>
+                <div class="ft-children">
+                  <div class="ft-file">
+                    <span class="ft-name">state.ts</span>
+                    <span class="ft-desc">无框架的"每个标签页一份状态"内核</span>
+                  </div>
+                  <div class="ft-folder">
+                    <span class="ft-name">lib/</span>
+                    <span class="ft-desc">控制器和纯逻辑（发送、流控、TTS、测验、播客）</span>
+                  </div>
+                  <div class="ft-folder">
+                    <span class="ft-name">stores/</span>
+                    <span class="ft-desc">zustand 状态仓库（给 React 用的）</span>
+                  </div>
+                  <div class="ft-folder">
+                    <span class="ft-name">components/</span>
+                    <span class="ft-desc">UI 组件</span>
+                  </div>
+                </div>
+              </div>
+              <div class="ft-folder">
+                <span class="ft-name">background/</span>
+                <span class="ft-desc">后台 worker（调度 + 调模型 + 存高亮）</span>
+              </div>
+              <div class="ft-folder">
+                <span class="ft-name">content/</span>
+                <span class="ft-desc">跑在网页里的脚本（读正文、划线、批注）</span>
+              </div>
+              <div class="ft-folder">
+                <span class="ft-name">options/</span>
+                <span class="ft-desc">设置页（另一个 React 应用）</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="badge-list animate-in">
+          <div class="badge-item">
+            <code class="badge-code">shared/</code>
+            <span class="badge-desc">叶子：谁都能用，但不能反过来依赖别人</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">platform/</code>
+            <span class="badge-desc">只能依赖 shared，不能知道谁在调用它</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">panel/</code>
+            <span class="badge-desc">不许 import background/ 或 content/ —— 要通信就发消息</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">panel/state.ts</code>
+            <span class="badge-desc">在所有 panel 层之下</span>
+          </div>
+          <div class="badge-item">
+            <code class="badge-code">options/ ↔ panel/</code>
+            <span class="badge-desc">两个页面之间零 import，只共用 shared/ + platform/</span>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-icon">🔍</div>
+          <div class="callout-content">
+            <strong class="callout-title">依赖检查器（dependency-cruiser）</strong>
+            <p>一个专门「禁止某些 import」的工具。它解析真实的 import 目标（不是看字符串），所以你没法用改写 import 路径的方式绕过它。<code>npm run lint:deps</code> 会在 CI（<span class="term" data-definition="CI（持续集成）指每次提交代码后自动跑一遍检查的流水线。检查不过，构建就红。">持续集成</span>）里跑，<span class="term" data-definition="循环依赖（circular dependency）指 A 依赖 B、B 又依赖 A。加载顺序会变得不可预测，工具会直接拦下来。">循环依赖</span>直接让构建失败。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ SCREEN 4 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">密钥该放哪儿：一个只有一处知道答案的地方</h2>
+
+        <p><span class="term" data-definition="chrome.storage.sync 是跟着你 Google 账号走的存储，换台电脑登录同一账号也在。适合放主题、语言这类无关紧要的偏好。">同步存储 chrome.storage.sync</span>跟着你的账号走（换电脑也在），<span class="term" data-definition="chrome.storage.local 只存在这台机器上，不上传、不同步。适合放 API 密钥这类敏感数据。">本地存储 chrome.storage.local</span>只在这台机器上。<span class="term" data-definition="密钥（secret / API key）是你给模型服务商的那串密码。谁拿到它，谁就能以你的名义花钱。">密钥</span>属于后者。</p>
+
+        <p>关键是：调用方<strong>永远不选区</strong>——是 <code>settings.ts</code> 按 key 决定谁去哪里。</p>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-comment">/** Keys stored in chrome.storage.local and never exported unless asked. */</span></span>
+<span class="code-line"><span class="code-keyword">export const</span> <span class="code-property">SECRET_KEYS</span>: <span class="code-property">readonly</span> <span class="code-property">SettingKey</span>[] = [<span class="code-string">'apiKey'</span>, <span class="code-string">'ttsAccessKey'</span>];</span>
+            </code></pre>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">isSecret</span> = (<span class="code-property">key</span>: <span class="code-property">string</span>): <span class="code-property">boolean</span> =&gt; (<span class="code-property">SECRET_KEYS</span> <span class="code-keyword">as</span> <span class="code-property">readonly</span> <span class="code-property">string</span>[]).<span class="code-function">includes</span>(<span class="code-property">key</span>);</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">这一行注释就是全部规矩：名单上的键住在本机存储里，导出备份时默认不带走。</p>
+              <p class="tl">密钥名单只有两个：模型服务的 apiKey，和语音服务的 ttsAccessKey。</p>
+              <p class="tl">第二段只做一件事：问「这个键在名单上吗？」——整个项目里判断密钥身份的地方，就这一个。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="translation-block animate-in">
+          <div class="translation-code">
+            <span class="translation-label">CODE</span>
+            <pre><code>
+<span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">readSettings</span>&lt;<span class="code-property">K extends SettingKey</span>&gt;(<span class="code-property">keys</span>: <span class="code-property">readonly</span> <span class="code-property">K</span>[]): <span class="code-property">Promise</span>&lt;<span class="code-property">Partial</span>&lt;<span class="code-property">Pick</span>&lt;<span class="code-property">Settings</span>, <span class="code-property">K</span>&gt;&gt;&gt; {</span>
+<span class="code-line">  <span class="code-keyword">const</span> { <span class="code-property">secret</span>, <span class="code-property">plain</span> } = <span class="code-function">split</span>(<span class="code-property">keys</span>);</span>
+<span class="code-line">  <span class="code-keyword">const</span> [<span class="code-property">local</span>, <span class="code-property">sync</span>] = <span class="code-keyword">await</span> <span class="code-function">Promise</span>.<span class="code-function">all</span>([</span>
+<span class="code-line">    <span class="code-property">secret</span>.<span class="code-property">length</span> ? <span class="code-property">chrome</span>.<span class="code-property">storage</span>.<span class="code-property">local</span>.<span class="code-function">get</span>(<span class="code-property">secret</span>) : <span class="code-function">Promise</span>.<span class="code-function">resolve</span>({} <span class="code-keyword">as</span> <span class="code-property">Record</span>&lt;<span class="code-property">string</span>, <span class="code-property">unknown</span>&gt;),</span>
+<span class="code-line">    <span class="code-property">chrome</span>.<span class="code-property">storage</span>.<span class="code-property">sync</span>.<span class="code-function">get</span>([...<span class="code-property">plain</span>, ...<span class="code-property">secret</span>]),</span>
+<span class="code-line">  ]);</span>
+<span class="code-line">  <span class="code-keyword">const</span> <span class="code-property">out</span>: <span class="code-property">Record</span>&lt;<span class="code-property">string</span>, <span class="code-property">unknown</span>&gt; = {};</span>
+<span class="code-line">  <span class="code-keyword">for</span> (<span class="code-keyword">const</span> <span class="code-property">k</span> <span class="code-keyword">of</span> <span class="code-property">keys</span>) {</span>
+<span class="code-line">    <span class="code-keyword">const</span> <span class="code-property">v</span> = <span class="code-function">isSecret</span>(<span class="code-property">k</span>) &amp;&amp; <span class="code-function">isSet</span>(<span class="code-property">local</span>[<span class="code-property">k</span>]) ? <span class="code-property">local</span>[<span class="code-property">k</span>] : <span class="code-property">sync</span>[<span class="code-property">k</span>];</span>
+<span class="code-line">    <span class="code-property">out</span>[<span class="code-property">k</span>] = <span class="code-function">isSet</span>(<span class="code-property">v</span>) ? <span class="code-property">v</span> : <span class="code-property">SETTING_DEFAULTS</span>[<span class="code-property">k</span>];</span>
+<span class="code-line">  }</span>
+<span class="code-line">  <span class="code-keyword">return</span> <span class="code-property">out</span> <span class="code-keyword">as</span> <span class="code-property">Partial</span>&lt;<span class="code-property">Pick</span>&lt;<span class="code-property">Settings</span>, <span class="code-property">K</span>&gt;&gt;;</span>
+<span class="code-line">}</span>
+            </code></pre>
+          </div>
+          <div class="translation-english">
+            <span class="translation-label">PLAIN ENGLISH</span>
+            <div class="translation-lines">
+              <p class="tl">读设置的总入口：调用方只说要哪些键，它自己决定每个键该去哪儿拿。</p>
+              <p class="tl">先把要读的键分成两拨：哪些是密钥，哪些是普通设置。</p>
+              <p class="tl">两拨同时去读，互不等待——省时间。</p>
+              <p class="tl">密钥那拨去本机的 local 读；如果一个密钥都没有，连 local 都不碰。</p>
+              <p class="tl">普通那拨去 sync 读，顺手把密钥的名字也带上：老版本存进 sync、还没搬走的密钥，这里还能找到。</p>
+              <p class="tl">挨个键判断：如果是密钥、而且本机确实有值，就用本机的；否则用 sync 里的。</p>
+              <p class="tl">值存在就用它——空字符串也算没设。</p>
+              <p class="tl">没设就用这个键的默认值（SETTING_DEFAULTS）。</p>
+              <p class="tl">最后只把调用方点名要的那些键还回去。调用方从头到尾没碰过 local 还是 sync。</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pattern-cards stagger-children">
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
+            <div class="pattern-icon" style="background: var(--color-actor-2)">☁️</div>
+            <h4 class="pattern-title">storage.sync</h4>
+            <p class="pattern-desc">跟着账号走。适合「主题、语言、模型名」这类换台设备也该保持一致的设置。</p>
+          </div>
+          <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-5)">
+            <div class="pattern-icon" style="background: var(--color-actor-5)">🔒</div>
+            <h4 class="pattern-title">storage.local</h4>
+            <p class="pattern-desc">只在本机。适合「API 密钥、访问密钥」这类绝不能上云的设置。</p>
+          </div>
+        </div>
+
+        <div class="callout callout-warning">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">曾经真出过事故</strong>
+            <p>TTS 的 App ID 存在 sync、访问密钥存在 local。用户换机器只带走了前者，于是「App ID 有、密钥没了」，语音功能集体哑火。这就是为什么密钥必须和普通设置分居。</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ══════════ SCREEN 5 ══════════ -->
+      <section class="screen animate-in">
+        <h2 class="screen-heading">小测验：该往哪放？</h2>
+
+        <p>没有分数，只是帮你把边界刻进肌肉记忆。</p>
+
+        <div class="quiz-container" id="quiz-module2">
+          <div class="quiz-question-block"
+               data-correct="option-b"
+               data-explanation-right="正是如此。碰 chrome.tabs 的地方只能有 platform/ 一层，组件自己去调就越界了；而「最近 5 个」这种排序、截断的纯逻辑，放在 panel/lib/ 的纯函数里最好写测试。"
+               data-explanation-wrong="再想想那两条线：chrome.* 只有 platform/ 能碰；shared/ 是叶子，不能反过来依赖 platform/。background/ 那边虽然也能读标签页，但 panel/ 根本不许 import 它——那叫发消息，不叫 import。">
+            <h3 class="quiz-question">你要加一个功能：读取用户最近打开的 5 个标签页标题。这段逻辑该放哪？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 panel/components/ 里直接调 chrome.tabs，顺手写了事</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 src/platform/tabs.ts 加一个读标签页的 API，再在 panel/lib/ 写个纯函数包装</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 background/ 里写，让侧边栏发消息去问它</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>在 shared/ 里写，谁都能 import 用</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-c"
+               data-explanation-right="对。两个页面之间零 import，是 .dependency-cruiser.cjs 里明写的规则（options-not-panel）。要共用逻辑，就把它放进 shared/ 或 platform/，再各自调用。"
+               data-explanation-wrong="规则就写在依赖检查器里：options/ 不许 import panel/。复制一份组件过去看着省事，其实等于凭空多出一份要同步维护的代码；硬改成弹窗则是把一个设置页塞进另一个页面，架构更乱。">
+            <h3 class="quiz-question">你要在设置页显示「当前模型名」。设置页和侧边栏是两个页面，能直接 import 侧边栏的组件吗？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>能，import 过来直接复用，多好</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>能，但要把那个组件复制一份到 options/</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不能，options/ 和 panel/ 之间零 import，只共用 shared/ + platform/</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>不能，所以只能把模型名硬编码进设置页</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <div class="quiz-question-block"
+               data-correct="option-c"
+               data-explanation-right="对。默认值只该有一个家：platform/settings.ts 的 SETTING_DEFAULTS。读取一律走 readSettings，这样以后改默认值只需要改一个地方。"
+               data-explanation-wrong="每个调用点各写一个 ?? true，等于把同一个开关的真相散落在十几个文件里，改的时候一定会漏掉几个。而 prompts.ts 是放提示词的，provider 是放请求的，都不是设置该待的地方。">
+            <h3 class="quiz-question">你想加一个新的设置项「回答里是否显示引用编号」。它的默认值应该放在哪？</h3>
+            <div class="quiz-options">
+              <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>每个调用点自己写 ?? true，缺省就行</span>
+              </button>
+              <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>放 background/ 的 provider 里，模型请求时才管</span>
+              </button>
+              <button class="quiz-option" data-value="option-c" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>放 platform/settings.ts 的 SETTING_DEFAULTS，读取一律走 readSettings</span>
+              </button>
+              <button class="quiz-option" data-value="option-d" onclick="selectOption(this)">
+                <div class="quiz-option-radio"></div>
+                <span>放 shared/prompts.ts 里，和提示词写在一起</span>
+              </button>
+            </div>
+            <div class="quiz-feedback"></div>
+          </div>
+
+          <button class="quiz-check-btn" onclick="checkQuiz('quiz-module2')">看看我的答案</button>
+          <button class="quiz-reset-btn" onclick="resetQuiz('quiz-module2')">再试一次</button>
+        </div>
+
+        <p>记住那句话就行：「这段逻辑该放哪」是架构问题，不是审美问题。下一模块，我们看这四个人到底怎么互相说话。</p>
+      </section>
+
+    </div>
+  </div>
+</section>
