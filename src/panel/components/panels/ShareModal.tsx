@@ -6,8 +6,18 @@
  * PREVIEW: the card is a fixed 720px-wide subtree (it is rasterized at that
  * exact width); mounting it unscaled inside a 300–500px side panel pushed
  * the modal out on both sides. The preview therefore renders the card at
- * intrinsic size inside a scaler node that is CSS-`transform: scale()`d to
+ * intrinsic size inside a zoom node that is CSS-`transform: scale()`d to
  * fit the modal — layout and PNG stay identical.
+ *
+ * Three nested boxes, each with ONE job (the geometry has bitten twice):
+ *   scaler — the card's layout box at SCALED size, overflow clipped
+ *   zoom   — the card's intrinsic layout box, `scale(k)`, origin top left
+ * The transform shrinks a subtree only VISUALLY: its layout box stays at
+ * the intrinsic size, and the scroll container counts layout boxes, not the
+ * visual result. Sizing the scroll region from the intrinsic height left a
+ * blank scroll tail as long as `(1 - k) × height` (half the preview at
+ * side-panel width). Clipping the scaler is what removes the untransformed
+ * overflow from the scroll region; the visible card fits it exactly.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -27,6 +37,7 @@ export function ShareModal() {
   const [busy, setBusy] = useState(false);
   const mountRef = useRef<HTMLDivElement | null>(null);
   const scalerRef = useRef<HTMLDivElement | null>(null);
+  const zoomRef = useRef<HTMLDivElement | null>(null);
 
   const msg = shareMsgId != null ? tabState?.conversationHistory.find(m => m.id === shareMsgId) : undefined;
   const markdown = typeof msg?.content === 'string' ? msg.content : '';
@@ -48,33 +59,41 @@ export function ShareModal() {
     return () => { card.el.remove(); };
   }, [shareMsgId]); // rebuild on message change only
 
-  // Mount the legacy-built card node into the scaler (React owns the chrome).
-  useEffect(() => {
+  // Mount the legacy-built card node into the zoom box (React owns the chrome).
+  // A layout effect, before the scaling one below, so the zoom box exists on
+  // the first paint instead of flashing at intrinsic size.
+  useLayoutEffect(() => {
     const scaler = scalerRef.current;
     if (!scaler || !fitted) return;
-    scaler.replaceChildren(fitted.el);
+    const zoom = document.createElement('div');
+    zoom.className = 'share-preview-zoom';
+    zoom.style.width = `${fitted.width}px`;
+    zoom.style.height = fitted.height > 0 ? `${fitted.height}px` : 'auto';
+    zoom.appendChild(fitted.el);
+    zoomRef.current = zoom;
+    scaler.replaceChildren(zoom);
+    return () => { zoomRef.current = null; };
   }, [fitted]);
 
   // Scale the intrinsic-width card to fit the preview frame.
   useLayoutEffect(() => {
     const frame = mountRef.current;
     const scaler = scalerRef.current;
-    if (!frame || !scaler || !fitted) return;
+    const zoom = zoomRef.current;
+    if (!frame || !scaler || !zoom || !fitted) return;
     const apply = () => {
       const k = Math.min(1, frame.clientWidth / Math.max(fitted.width, 1));
-      scaler.style.transform = `scale(${k})`;
-      // The scaler keeps the card's INTRINSIC layout (720px) so the card —
-      // and the exported PNG — render identically; the transform shrinks it
-      // only VISUALLY. Layout size ≠ visual size, so the wrapper must be
-      // sized to the SCALED card on BOTH axes: compensating only the height
-      // left a 720px-wide layout box with a visually-smaller card in it →
-      // horizontal scrollbar scrolling into blank space.
-      scaler.style.width = `${fitted.width}px`;
-      scaler.style.height = fitted.height > 0 ? `${fitted.height}px` : 'auto';
+      zoom.style.transform = `scale(${k})`;
+      // The scaler is the LAYOUT box at the SCALED size (overflow hidden
+      // absorbs the zoom box's untransformed overflow), and the inner
+      // scroll wrapper matches it — so the scroll region is exactly the
+      // visible card: no blank tail, no horizontal scroll into void.
+      scaler.style.width = `${fitted.width * k}px`;
+      scaler.style.height = fitted.height > 0 ? `${fitted.height * k}px` : 'auto';
       const inner = scaler.parentElement;
       if (inner) {
-        inner.style.width = `${Math.floor(fitted.width * k)}px`;
-        inner.style.height = fitted.height > 0 ? `${Math.floor(fitted.height * k)}px` : 'auto';
+        inner.style.width = `${fitted.width * k}px`;
+        inner.style.height = fitted.height > 0 ? `${fitted.height * k}px` : 'auto';
       }
     };
     apply();
