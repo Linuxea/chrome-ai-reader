@@ -67,17 +67,28 @@ const blobOf = (s) => new Blob([s], { type: 'audio/mpeg' });
 
 describe('ttsCacheKey', () => {
   it('is stable for identical voice + text', async () => {
-    const a = await ttsCacheKey({ speaker: 'spk', resourceId: 'res' }, 'same text');
-    const b = await ttsCacheKey({ speaker: 'spk', resourceId: 'res' }, 'same text');
+    const a = await ttsCacheKey({ voiceId: 'spk', modelId: 'model' }, 'same text');
+    const b = await ttsCacheKey({ voiceId: 'spk', modelId: 'model' }, 'same text');
     expect(a).toBe(b);
     expect(a).not.toContain('same text'); // hashed, not raw
   });
 
-  it('differs per speaker, resource and text', async () => {
-    const base = await ttsCacheKey({ speaker: 'a', resourceId: 'r' }, 't');
-    expect(await ttsCacheKey({ speaker: 'b', resourceId: 'r' }, 't')).not.toBe(base);
-    expect(await ttsCacheKey({ speaker: 'a', resourceId: 'r2' }, 't')).not.toBe(base);
-    expect(await ttsCacheKey({ speaker: 'a', resourceId: 'r' }, 't2')).not.toBe(base);
+  it('differs per voice, model and text', async () => {
+    const base = await ttsCacheKey({ voiceId: 'a', modelId: 'm' }, 't');
+    expect(await ttsCacheKey({ voiceId: 'b', modelId: 'm' }, 't')).not.toBe(base);
+    expect(await ttsCacheKey({ voiceId: 'a', modelId: 'm2' }, 't')).not.toBe(base);
+    expect(await ttsCacheKey({ voiceId: 'a', modelId: 'm' }, 't2')).not.toBe(base);
+  });
+
+  it('can never hit a row of the retired 2.0 scheme (model id first, bit rate included)', async () => {
+    const sha256 = async (s) => Array.from(
+      new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s))),
+      b => b.toString(16).padStart(2, '0'),
+    ).join('');
+    // what tts-cache.ts hashed before 3.0: resourceId | speaker | format | sampleRate | text
+    const legacy = await sha256(['seed-tts-2.0', 'zh_female_vv_uranus_bigtts', 'mp3', '24000', 't'].join('\u0000'));
+    const current = await ttsCacheKey({ voiceId: 'zh_female_vv_uranus_bigtts', modelId: 'seed-tts-2.0' }, 't');
+    expect(current).not.toBe(legacy);
   });
 });
 

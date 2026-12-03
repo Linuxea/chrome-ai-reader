@@ -1,9 +1,34 @@
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-// Mock chrome.runtime.connect with programmable port
-const { createMockPort } = await import('../helpers/chrome-mock.js');
+// Synthesis runs in-process (panel/lib/tts/transport.ts). A programmable
+// stand-in takes the place the worker ports had: every synthesis call is a
+// "port" the test settles by text — never by call index.
+const bytesOf = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer;
+const synth = vi.hoisted(() => ({ calls: [] }));
+vi.mock('../../src/panel/lib/tts/transport.js', async (importOriginal) => {
+  const real = await importOriginal();
+  return {
+    ...real,
+    synthesizeBatch: vi.fn((config, text, opts) => new Promise((resolve, reject) => {
+      synth.calls.push({
+        text, opts, resolve, reject,
+        // the old port surface, so the cases below read as before
+        _simulateMessage(msg) {
+          if (msg.type === 'chunk') opts.onChunk(bytesOf(msg.data));
+          else if (msg.type === 'done') resolve();
+          else if (msg.type === 'error') reject(new real.TtsError(msg.error || msg.errorKey || 'TTS synthesis failed', msg.errorKey));
+        },
+      });
+    })),
+  };
+});
+
+// Settings reads: a configured key, nothing else set.
 globalThis.chrome = {
-  runtime: { connect: vi.fn(() => createMockPort('tts')) },
+  storage: {
+    local: { get: vi.fn(async () => ({ ttsApiKey: 'test-key' })) },
+    sync: { get: vi.fn(async () => ({})) },
+  },
 };
 
 // Mock AudioContext + BufferSource (the WebAudio sink)
@@ -64,17 +89,16 @@ const b64 = (s) => btoa(s);
 
 /**
  * The engine CONNECTS segments in cache-lookup completion order, which can
- * differ from the enqueue order — resolve ports by the text they requested,
- * never by connect index (that assumption was a 1-in-6 flake).
+ * differ from the enqueue order — resolve syntheses by the text they
+ * requested, never by call index (that assumption was a 1-in-6 flake).
  */
-const portFor = (text) =>
-  chrome.runtime.connect.mock.results
-    .map((r) => r.value)
-    .find((p) => p.postMessage.mock.calls.some(([m]) => m && m.text === text));
+const portFor = (text) => synth.calls.find((c) => c.text === text);
+const connect = { mock: { get calls() { return synth.calls; }, get results() { return synth.calls.map((value) => ({ value })); } } };
 
 describe('TTS Player', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    synth.calls.length = 0;
     ctxInstances.length = 0;
     sources.length = 0;
     stopTTSPlayback(); // Reset all internal state — BEFORE the rate reset (a
@@ -155,7 +179,7 @@ describe('TTS Player', () => {
   async function deliverSegments(texts, byteSeconds = 1) {
     for (const text of texts) ttsEnqueue(text);
     ttsFinishInput();
-    await vi.waitFor(() => expect(chrome.runtime.connect.mock.calls.length).toBe(texts.length), { timeout: 4000 });
+    await vi.waitFor(() => expect(connect.mock.calls.length).toBe(texts.length), { timeout: 4000 });
     const ports = texts.map((text) => portFor(text));
     expect(ports.every(Boolean)).toBe(true);
     ports.forEach((port, i) => {
@@ -226,7 +250,7 @@ describe('TTS Player', () => {
       ttsEnqueue('seg one');
       ttsEnqueue('seg two');
       ttsFinishInput();
-      await vi.waitFor(() => expect(chrome.runtime.connect.mock.calls.length).toBe(2), { timeout: 4000 });
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBe(2), { timeout: 4000 });
       const p1 = portFor('seg one');
       const p2 = portFor('seg two');
       p1._simulateMessage({ type: 'chunk', data: b64('x'.repeat(8000)) });
@@ -234,8 +258,8 @@ describe('TTS Player', () => {
       await vi.waitFor(() => expect(sources.filter((s) => s.start.mock.calls.length > 0).length).toBe(1), { timeout: 4000 });
 
       p2._simulateMessage({ type: 'error', error: 'boom' }); // first failure → retry
-      await vi.waitFor(() => expect(chrome.runtime.connect.mock.calls.length).toBe(3), { timeout: 2000 });
-      const p3 = chrome.runtime.connect.mock.results[2].value;
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBe(3), { timeout: 2000 });
+      const p3 = connect.mock.results[2].value;
       p3._simulateMessage({ type: 'error', error: 'boom again' }); // retry exhausted
 
       // seg1 keeps playing — no immediate full stop
@@ -255,21 +279,22 @@ describe('TTS Player', () => {
       initTTSPlayback();
       ttsEnqueue('doomed');
       ttsFinishInput();
-      await vi.waitFor(() => expect(chrome.runtime.connect).toHaveBeenCalled(), { timeout: 4000 });
-      const p1 = chrome.runtime.connect.mock.results[0].value;
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBeGreaterThan(0), { timeout: 4000 });
+      const p1 = connect.mock.results[0].value;
       p1._simulateMessage({ type: 'error', error: 'no config' });
-      await vi.waitFor(() => expect(chrome.runtime.connect.mock.calls.length).toBe(2), { timeout: 2000 });
-      const p2 = chrome.runtime.connect.mock.results[1].value;
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBe(2), { timeout: 2000 });
+      const p2 = connect.mock.results[1].value;
       p2._simulateMessage({ type: 'error', error: 'no config' });
-      expect(fullStop).toHaveBeenCalled();
+      // (the failure reaches the player through the engine's promise, a microtask later)
+      await vi.waitFor(() => expect(fullStop).toHaveBeenCalled());
     });
 
     it('a decode failure skips the segment instead of killing playback', async () => {
       initTTSPlayback();
       ttsEnqueue('bad');
       ttsFinishInput();
-      await vi.waitFor(() => expect(chrome.runtime.connect).toHaveBeenCalled(), { timeout: 4000 });
-      const port = chrome.runtime.connect.mock.results.at(-1).value;
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBeGreaterThan(0), { timeout: 4000 });
+      const port = connect.mock.results.at(-1).value;
       const realDecode = MockAudioContext.prototype.decodeAudioData;
       MockAudioContext.prototype.decodeAudioData = vi.fn(async () => { throw new Error('corrupt'); });
       port._simulateMessage({ type: 'chunk', data: b64('x'.repeat(8000)) });
@@ -294,14 +319,14 @@ describe('TTS Player', () => {
         ttsEnqueue('seg A');
         ttsEnqueue('seg B');
         ttsFinishInput();
-        await vi.waitFor(() => expect(chrome.runtime.connect.mock.calls.length).toBe(2), { timeout: 4000 });
+        await vi.waitFor(() => expect(connect.mock.calls.length).toBe(2), { timeout: 4000 });
         const pA = portFor('seg A');
         const pB = portFor('seg B');
         pA._simulateMessage({ type: 'chunk', data: b64('a'.repeat(8000)) }); // 1s
         pA._simulateMessage({ type: 'done' });
         pB._simulateMessage({ type: 'chunk', data: b64('b'.repeat(16000)) }); // 2s
         pB._simulateMessage({ type: 'done' });
-        expect(deferreds.length).toBe(2); // both decodes started, none finished
+        await vi.waitFor(() => expect(deferreds.length).toBe(2)); // both decodes started, none finished
 
         // B finishes decoding FIRST — it must NOT be scheduled before A
         deferreds[1].resolve();
@@ -331,7 +356,7 @@ describe('TTS Player', () => {
         ttsEnqueue('bad');
         ttsEnqueue('good');
         ttsFinishInput();
-        await vi.waitFor(() => expect(chrome.runtime.connect.mock.calls.length).toBe(2), { timeout: 4000 });
+        await vi.waitFor(() => expect(connect.mock.calls.length).toBe(2), { timeout: 4000 });
         const p1 = portFor('bad');
         const p2 = portFor('good');
         p1._simulateMessage({ type: 'chunk', data: b64('x'.repeat(8000)) });
@@ -399,14 +424,14 @@ describe('TTS Player', () => {
       initTTSPlayback();
       ttsEnqueue('unconfigured');
       ttsFinishInput();
-      await vi.waitFor(() => expect(chrome.runtime.connect).toHaveBeenCalled(), { timeout: 4000 });
-      const p1 = chrome.runtime.connect.mock.results[0].value;
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBeGreaterThan(0), { timeout: 4000 });
+      const p1 = connect.mock.results[0].value;
       p1._simulateMessage({ type: 'error', errorKey: 'error.noTtsConfig' });
       expect(report).not.toHaveBeenCalled(); // first failure → retry, not a dead end yet
-      await vi.waitFor(() => expect(chrome.runtime.connect.mock.calls.length).toBe(2), { timeout: 2000 });
-      const p2 = chrome.runtime.connect.mock.results[1].value;
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBe(2), { timeout: 2000 });
+      const p2 = connect.mock.results[1].value;
       p2._simulateMessage({ type: 'error', errorKey: 'error.noTtsConfig' });
-      expect(report).toHaveBeenCalledTimes(1);
+      await vi.waitFor(() => expect(report).toHaveBeenCalledTimes(1));
       expect(report).toHaveBeenCalledWith('error.noTtsConfig', 'error.noTtsConfig');
     });
 
@@ -417,13 +442,13 @@ describe('TTS Player', () => {
       initTTSPlayback();
       ttsEnqueue('doomed');
       ttsFinishInput();
-      await vi.waitFor(() => expect(chrome.runtime.connect).toHaveBeenCalled(), { timeout: 4000 });
-      const p1 = chrome.runtime.connect.mock.results[0].value;
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBeGreaterThan(0), { timeout: 4000 });
+      const p1 = connect.mock.results[0].value;
       p1._simulateMessage({ type: 'error', error: 'no config' });
-      await vi.waitFor(() => expect(chrome.runtime.connect.mock.calls.length).toBe(2), { timeout: 2000 });
-      const p2 = chrome.runtime.connect.mock.results[1].value;
+      await vi.waitFor(() => expect(connect.mock.calls.length).toBe(2), { timeout: 2000 });
+      const p2 = connect.mock.results[1].value;
       p2._simulateMessage({ type: 'error', error: 'no config' });
-      expect(order).toEqual(['error', 'stop']);
+      await vi.waitFor(() => expect(order).toEqual(['error', 'stop']));
     });
   });
 
@@ -536,7 +561,7 @@ describe('TTS Player', () => {
 
       ttsAppendChunk('一。二。三。四。五。六。七。八。九。十。'.repeat(7)); // > FIRST_SEGMENT_CHARS
       await vi.waitFor(() => {
-        expect(chrome.runtime.connect).toHaveBeenCalled();
+        expect(connect.mock.calls.length).toBeGreaterThan(0);
       });
 
       ttsFlushRemaining(); // answer ended

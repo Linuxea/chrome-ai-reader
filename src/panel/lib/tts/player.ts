@@ -1,5 +1,5 @@
 import { createSegmentStream } from './utils';
-import { TTSSynthEngine, getTTSVoice } from './engine';
+import { TTSSynthEngine, getTtsConfig } from './engine';
 
 let _fullStopFn: (() => void) | null = null;
 
@@ -326,7 +326,7 @@ export function initTTSPlayback(btn: Element | null = null, origin?: Partial<TTS
   notifyTTSState();
 
   ttsEngine = new TTSSynthEngine({
-    voice: getTTSVoice(),
+    config: getTtsConfig(),
     getBufferedAheadMs: () => {
       if (!ttsPlaying || !_anchor) return null;
       const ahead = _schedEndBuf - currentBufPos();

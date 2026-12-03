@@ -6,7 +6,10 @@
  *  - replays / downloads of the same message in the same voice cost nothing
  *    (the API bills per character — only successful tasks are billed)
  *  - play / autoplay / download share one cache, because all three paths use
- *    the same deterministic segmentation (services/tts/utils.ts)
+ *    the same deterministic segmentation (panel/lib/tts/utils.ts)
+ *
+ * The key starts with the model id, so nothing synthesized by the retired
+ * 2.0 pipeline is ever a hit (those rows just age out through LRU).
  *
  * Eviction is LRU by `lastUsedAt` with a byte cap; the running total is kept
  * in a `_meta__` record so writes don't have to scan the store.
@@ -40,11 +43,11 @@ interface TTSMetaRecord {
   bytes: number;
 }
 
-/** Stable cache key for one segment's audio (voice + audio params + exact text). */
+/** Stable cache key for one segment's audio (model + voice + audio params + exact text). */
 export async function ttsCacheKey(voice: TTSSynthVoice, text: string): Promise<string> {
   const input = [
-    voice.resourceId, voice.speaker, TTS_AUDIO_PARAMS.format,
-    String(TTS_AUDIO_PARAMS.sampleRate), text,
+    voice.modelId, voice.voiceId, TTS_AUDIO_PARAMS.format,
+    String(TTS_AUDIO_PARAMS.sampleRate), String(TTS_AUDIO_PARAMS.bitRate), text,
   ].join('\u0000');
   return digestHex(input);
 }

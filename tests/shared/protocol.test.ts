@@ -14,8 +14,6 @@ describe('shared/protocol', () => {
     it('contains all expected port names with correct string values', () => {
       expect(PORT_NAMES).toEqual({
         AI_CHAT: 'ai-chat',
-        TTS: 'tts',
-        TTS_DOWNLOAD: 'tts-download',
         SUGGEST_QUESTIONS: 'suggest-questions',
         PODCAST_LLM: 'podcast-llm',
         PODCAST_AUDIO: 'podcast-audio',
@@ -31,8 +29,8 @@ describe('shared/protocol', () => {
       });
     });
 
-    it('has 8 ports (guard against accidental additions/removals)', () => {
-      expect(Object.keys(PORT_NAMES).length).toBe(8);
+    it('has 6 ports (guard against accidental additions/removals; TTS has none — it runs in the panel)', () => {
+      expect(Object.keys(PORT_NAMES).length).toBe(6);
     });
 
     it('all port names are unique (no two keys mapping to the same string)', () => {

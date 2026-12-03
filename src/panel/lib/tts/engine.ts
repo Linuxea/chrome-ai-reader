@@ -1,8 +1,8 @@
 /**
  * Pipelined TTS synthesis engine.
  *
- * Owns ports, ordering, backpressure, retries and the segment audio cache for
- * BOTH the player (live playback) and the downloader (whole-message fetch):
+ * Owns ordering, backpressure, retries and the segment audio cache for BOTH
+ * the player (live playback) and the downloader (whole-message fetch):
  *
  *  - up to `maxInflight` (2) segments synthesize concurrently, so segment N+1
  *    is already in flight (or cached) while segment N plays — no gaps
@@ -17,25 +17,33 @@
  *    nothing is delivered before a segment completes)
  *  - every completed segment mp3 is written to the shared cache and reused
  *    on hit — replays cost nothing
+ *
+ * The network itself is `./transport.ts` (豆包语音合成 3.0: one WebSocket
+ * session per mode, HTTP as the fallback) — called in-process, so there is no
+ * port and no service worker on this path.
  */
 
-import type { TTSRequest } from '../../../shared/protocol';
-import { safePortDisconnect } from '../../../shared/chrome-helpers';
-import type { TTSSynthVoice } from '../../../shared/tts-params';
-import { DEFAULT_TTS_RESOURCE_ID, DEFAULT_TTS_SPEAKER } from '../../../shared/tts-params';
-import { ttsCacheKey, getCachedSegmentAudio, putSegmentAudio } from '../../../shared/tts-cache';
-import { openTTSPort } from '../../../platform/ports';
-import { readSettings } from '../../../platform/settings';
+import type { TtsConfig } from '@/shared/tts-params';
+import { DEFAULT_TTS_VOICE, TTS_MODEL_ID } from '@/shared/tts-params';
+import { ttsCacheKey, getCachedSegmentAudio, putSegmentAudio } from '@/shared/tts-cache';
+import { readSettings, type Settings } from '@/platform/settings';
+import { synthesizeBatch, TtsError, type TtsMode } from './transport';
 
 export interface TTSEngineOptions {
-  /** Voice settings (key namespace for the cache). */
-  voice: Promise<TTSSynthVoice>;
+  /** Synthesis settings: credentials, language, and the voice the cache key is namespaced by. */
+  config: Promise<TtsConfig>;
   /** Concurrent synthesis requests per engine (default 2). */
   maxInflight?: number;
   /** Stop dispatching new syntheses beyond this much playable audio (default 30s). */
   lookaheadMs?: number;
   /** Backpressure probe: ms of playable audio ahead of the playhead (null = unknown). */
   getBufferedAheadMs?: () => number | null;
+  /**
+   * `play` (default) keeps ONE socket for consecutive segments — they share a
+   * session; `download` runs two in parallel (speed matters there,
+   * continuity does not).
+   */
+  mode?: TtsMode;
   /** Completed segments' mp3, delivered strictly in order (empty ones skipped). */
   onSegmentAudio: (bytes: ArrayBuffer) => void;
   /** All segments delivered AND input ended — nothing more will arrive. */
@@ -58,14 +66,15 @@ interface Segment {
   /** Accumulated mp3 bytes of the in-flight segment (joined on delivery). */
   bytes: ArrayBuffer[];
   byteLen: number;
-  port: chrome.runtime.Port | null;
+  /** Cancels the synthesis in flight (stop, retry). */
+  abort: AbortController | null;
   timer: ReturnType<typeof setTimeout> | null;
 }
 
 const RETRY_DELAY_MS = 300;
 
 export class TTSSynthEngine {
-  private readonly opts: Required<Pick<TTSEngineOptions, 'maxInflight' | 'lookaheadMs' | 'getBufferedAheadMs'>> & TTSEngineOptions;
+  private readonly opts: Required<Pick<TTSEngineOptions, 'maxInflight' | 'lookaheadMs' | 'getBufferedAheadMs' | 'mode'>> & TTSEngineOptions;
   private segs: Segment[] = [];
   private inflight = 0;
   private nextDeliver = 0;
@@ -78,6 +87,7 @@ export class TTSSynthEngine {
       maxInflight: 2,
       lookaheadMs: 30_000,
       getBufferedAheadMs: () => null,
+      mode: 'play',
       ...opts,
     };
   }
@@ -87,7 +97,7 @@ export class TTSSynthEngine {
     if (this.aborted || this.inputEnded) return;
     const t = text.trim();
     if (!t) return;
-    this.segs.push({ text: t, state: 'pending', retries: 0, bytes: [], byteLen: 0, port: null, timer: null });
+    this.segs.push({ text: t, state: 'pending', retries: 0, bytes: [], byteLen: 0, abort: null, timer: null });
     this.maybeDispatch();
   }
 
@@ -104,13 +114,13 @@ export class TTSSynthEngine {
     if (!this.aborted) this.maybeDispatch();
   }
 
-  /** Full stop: close ports, cancel retries. No callbacks fire afterwards. */
+  /** Full stop: cancel every synthesis in flight and every retry. No callbacks fire afterwards. */
   abort(): void {
     if (this.aborted) return;
     this.aborted = true;
     for (const s of this.segs) {
       if (s.timer) clearTimeout(s.timer);
-      safePortDisconnect(s.port);
+      s.abort?.abort();
     }
     this.segs = [];
     this.inflight = 0;
@@ -133,9 +143,14 @@ export class TTSSynthEngine {
     s.state = 'synthesizing';
     this.inflight++;
     try {
-      const voice = await this.opts.voice;
+      const config = await this.opts.config;
       if (this.aborted || s.state !== 'synthesizing') return;
-      const key = await ttsCacheKey(voice, s.text);
+      if (!config.apiKey) {
+        // A key-only error (no API detail) still leaves a trace in the log.
+        this.failSegment(s, 'error.noTtsConfig', 'error.noTtsConfig');
+        return;
+      }
+      const key = await ttsCacheKey(config, s.text);
       const cached = await getCachedSegmentAudio(key);
       if (this.aborted || s.state !== 'synthesizing') return;
       if (cached) {
@@ -144,41 +159,33 @@ export class TTSSynthEngine {
         this.finishSegment(s);
         return;
       }
-      this.openSynthPort(s, key);
+      await this.synthesize(s, config, key);
     } catch (e) {
-      this.failSegment(s, e instanceof Error ? e.message : String(e));
+      this.failSegment(s, e instanceof Error ? e.message : String(e), e instanceof TtsError ? e.errorKey : undefined);
     }
   }
 
-  private openSynthPort(s: Segment, key: string): void {
-    const port = openTTSPort();
-    s.port = port;
-    const stale = () => this.aborted || s.state !== 'synthesizing';
-
-    port.onDisconnect.addListener(() => {
-      if (stale()) return;
-      s.port = null;
-      this.failSegment(s, 'TTS connection closed');
+  /** One cache miss over the transport; the complete mp3 lands in the cache. */
+  private async synthesize(s: Segment, config: TtsConfig, key: string): Promise<void> {
+    const abort = new AbortController();
+    s.abort = abort;
+    const chunks: ArrayBuffer[] = [];
+    let byteLen = 0;
+    await synthesizeBatch(config, s.text, {
+      mode: this.opts.mode,
+      onChunk: bytes => {
+        if (abort.signal.aborted) return; // stopped or retried meanwhile
+        chunks.push(bytes);
+        byteLen += bytes.byteLength;
+      },
+      signal: abort.signal,
     });
-    port.onMessage.addListener((msg: { type: string; data?: string; error?: string; errorKey?: string }) => {
-      if (stale()) return;
-      if (msg.type === 'chunk' && msg.data) {
-        s.bytes.push(decodeBase64(msg.data));
-        s.byteLen = s.bytes.reduce((n, b) => n + b.byteLength, 0);
-      } else if (msg.type === 'done') {
-        // Cache the complete segment mp3 (Blob snapshots the bytes synchronously).
-        if (s.byteLen > 0) void putSegmentAudio(key, new Blob(s.bytes, { type: 'audio/mpeg' }));
-        s.port = null;
-        this.finishSegment(s); // state → ready: any late events are stale
-        safePortDisconnect(port);
-      } else if (msg.type === 'error') {
-        s.port = null;
-        safePortDisconnect(port);
-        // A key-only error (no text) still leaves a trace in the log.
-        this.failSegment(s, msg.error || msg.errorKey || 'TTS synthesis failed', msg.errorKey);
-      }
-    });
-    port.postMessage({ type: 'tts', text: s.text } satisfies TTSRequest);
+    if (abort.signal.aborted) return; // nothing of this attempt is kept
+    s.bytes = chunks;
+    s.byteLen = byteLen;
+    // Cache the complete segment mp3 (Blob snapshots the bytes synchronously).
+    if (s.byteLen > 0) void putSegmentAudio(key, new Blob(s.bytes, { type: 'audio/mpeg' }));
+    this.finishSegment(s);
   }
 
   // --- ordered delivery -------------------------------------------------------
@@ -213,8 +220,8 @@ export class TTSSynthEngine {
   // --- failures ----------------------------------------------------------------
 
   private failSegment(s: Segment, message: string, errorKey?: string): void {
-    safePortDisconnect(s.port);
-    s.port = null;
+    s.abort?.abort();
+    s.abort = null;
     if (this.aborted) return;
     this.inflight--;
     // Safe to retry: nothing is delivered before a segment completes.
@@ -235,13 +242,6 @@ export class TTSSynthEngine {
   }
 }
 
-function decodeBase64(data: string): ArrayBuffer {
-  const binary = atob(data);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes.buffer as ArrayBuffer;
-}
-
 function concatBytes(pieces: ArrayBuffer[]): ArrayBuffer {
   const total = pieces.reduce((n, b) => n + b.byteLength, 0);
   const out = new Uint8Array(total);
@@ -253,12 +253,21 @@ function concatBytes(pieces: ArrayBuffer[]): ArrayBuffer {
   return out.buffer as ArrayBuffer;
 }
 
-/** Read the voice-defining settings with the SW's defaults as fallback. */
-export function getTTSVoice(): Promise<TTSSynthVoice> {
-  return readSettings(['ttsSpeaker', 'ttsResourceId'])
-    .then(s => ({
-      speaker: s.ttsSpeaker || DEFAULT_TTS_SPEAKER,
-      resourceId: s.ttsResourceId || DEFAULT_TTS_RESOURCE_ID,
-    }))
-    .catch(() => ({ speaker: DEFAULT_TTS_SPEAKER, resourceId: DEFAULT_TTS_RESOURCE_ID }));
+/** Stored synthesis settings with defaults for what is unset (empty key = not configured). */
+export function ttsConfigFromSettings(s: Partial<Settings>): TtsConfig {
+  return {
+    apiKey: s.ttsApiKey || '',
+    voiceId: s.ttsVoice || DEFAULT_TTS_VOICE,
+    modelId: TTS_MODEL_ID,
+    // The API recommends an explicit language_code. Answers follow the UI
+    // language (the persona prompts do), so that is where it is taken from.
+    language: s.language === 'en' ? 'en' : 'zh',
+  };
+}
+
+/** The synthesis settings of one playback — defaults when settings cannot be read. */
+export function getTtsConfig(): Promise<TtsConfig> {
+  return readSettings(['ttsApiKey', 'ttsVoice', 'language'])
+    .then(ttsConfigFromSettings)
+    .catch(() => ttsConfigFromSettings({}));
 }

@@ -22,8 +22,6 @@ import type { ChatMessage, WebResult, WebSource, WebStep, WebStepAction } from '
 
 export const PORT_NAMES = {
   AI_CHAT: 'ai-chat',
-  TTS: 'tts',
-  TTS_DOWNLOAD: 'tts-download',
   SUGGEST_QUESTIONS: 'suggest-questions',
   PODCAST_LLM: 'podcast-llm',
   PODCAST_AUDIO: 'podcast-audio',
@@ -131,22 +129,9 @@ export interface SuggestRequest {
 }
 
 // ---------------------------------------------------------------------------
-// tts / tts-download ports
-//
-// The SW translates the upstream Volcengine SSE events (352 audio chunk /
-// 152 session finish / 153 failure — see background/sw-tts.ts) into these
-// simple wire messages; one port per synthesized segment.
+// (TTS has no port: synthesis runs in the panel itself — see
+// panel/lib/tts/transport.ts for why the socket cannot be opened by the worker.)
 // ---------------------------------------------------------------------------
-
-export interface TTSRequest {
-  type: 'tts';
-  text: string;
-}
-
-export type TTSMessage =
-  | { type: 'chunk'; data: string } // base64 mp3 bytes
-  | { type: 'done' } // segment synthesis finished
-  | { type: 'error'; error?: string; errorKey?: string };
 
 // ---------------------------------------------------------------------------
 // podcast-llm port — JSON-mode script + title/description generation

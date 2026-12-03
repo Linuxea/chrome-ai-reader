@@ -40,14 +40,17 @@ export interface Settings {
    * four one-click utilities stay reachable, the bar just gets calmer).
    */
   composerTools: ComposerToolId[];
-  // Speech
-  ttsAppId: string;
-  ttsAccessKey: string;
-  ttsResourceId: string;
-  ttsSpeaker: string;
+  // Speech synthesis (豆包语音合成大模型 3.0, new speech console)
+  /** API Key sent as `X-Api-Key` — a secret. */
+  ttsApiKey: string;
+  /** 3.0 voice id; empty = `DEFAULT_TTS_VOICE` (shared/tts-params). */
+  ttsVoice: string;
   ttsAutoPlay: boolean;
   /** TTS playback rate (one of TTS_SPEED_STEPS), persisted across sessions. */
   ttsSpeed: number;
+  // Podcast — still authenticated the old-console way (App ID + Access Token)
+  ttsAppId: string;
+  ttsAccessKey: string;
   podcastResourceId: string;
   podcastDirect: boolean;
 }
@@ -60,7 +63,7 @@ export const COMPOSER_TOOL_IDS: readonly ComposerToolId[] = ['capture', 'capture
 export type SettingKey = keyof Settings;
 
 /** Keys stored in chrome.storage.local and never exported unless asked. */
-export const SECRET_KEYS: readonly SettingKey[] = ['apiKey', 'ttsAccessKey'];
+export const SECRET_KEYS: readonly SettingKey[] = ['apiKey', 'ttsAccessKey', 'ttsApiKey'];
 
 export const DEFAULT_API_BASE = 'https://api.deepseek.com';
 export const DEFAULT_ANTHROPIC_API_BASE = 'https://api.anthropic.com';
@@ -73,8 +76,6 @@ export const SETTING_DEFAULTS: Partial<Settings> = {
   webSearch: true,
   suggestQuestions: true,
   composerTools: [...COMPOSER_TOOL_IDS],
-  ttsResourceId: 'seed-tts-2.0',
-  ttsSpeaker: 'zh_female_vv_uranus_bigtts',
   ttsAutoPlay: false,
   ttsSpeed: 1,
   podcastResourceId: 'volc.service_type.10050',
@@ -154,13 +155,16 @@ export async function removeSettings(keys: readonly string[]): Promise<void> {
  * Settings retired with their features: the related-reading (知识关联) keys
  * and legacy `pageRecords` blob, `fastModelName` (light work now runs on the
  * main model), and `agentMode` (the F11 agent tool loop was removed,
- * 2026-11). Cleared from both storage areas by the service worker at
- * startup so nothing lingers on users' machines.
+ * 2026-11). `ttsResourceId` / `ttsSpeaker` went with the TTS 2.0 pipeline:
+ * 3.0 takes neither (the model is `TTS_MODEL_ID`, the voice is `ttsVoice`),
+ * and a stored 2.0 speaker id would be rejected by the 3.0 endpoints. Cleared
+ * from both storage areas by the service worker at startup so nothing
+ * lingers on users' machines.
  */
 const REMOVED_SETTING_KEYS = [
   'embeddingEnabled', 'embeddingApiKey', 'embeddingApiBase', 'embeddingModel',
   'embeddingThreshold', 'embeddingMaxPages', 'pageRecords', 'fastModelName',
-  'agentMode',
+  'agentMode', 'ttsResourceId', 'ttsSpeaker',
 ];
 
 /** One-time cleanup for retired settings (idempotent; runs at SW startup). */

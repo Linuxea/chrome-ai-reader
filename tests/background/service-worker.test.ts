@@ -71,13 +71,11 @@ vi.mock('../../src/background/sw-openai.js', () => ({
   callOpenAI: vi.fn(),
   callSuggestQuestions: vi.fn(),
 }));
-vi.mock('../../src/background/sw-tts.js', () => ({ callTTS: vi.fn() }));
 vi.mock('../../src/background/sw-podcast.js', () => ({ callPodcast: vi.fn() }));
 
 // --- Import after mocks are set up ---
 import '../../src/background/service-worker.js';
 import { callOpenAI, callSuggestQuestions } from '../../src/background/sw-openai.js';
-import { callTTS } from '../../src/background/sw-tts.js';
 import { callPodcast } from '../../src/background/sw-podcast.js';
 
 // Senders as chrome reports them: our side panel, and our content script in a page.
@@ -176,21 +174,14 @@ describe('background/service-worker', () => {
       );
     });
 
-    it('routes tts port to callTTS on "tts" message', async () => {
+    it('has no TTS port: synthesis runs in the panel itself', async () => {
+      // (Chrome does not apply header rules to a worker's WebSocket — see
+      // panel/lib/tts/transport.ts — so a `tts` port would have nothing to
+      // authenticate with.) A port of that name is nobody's route: it gets no
+      // message listener and is simply left alone.
       const port = createMockPortForRoute('tts');
       onConnectListener()!(port);
-      port._receiveMessage({ type: 'tts', text: 'hello world' });
-
-      await vi.waitFor(() => expect(callTTS).toHaveBeenCalled());
-      expect(callTTS).toHaveBeenCalledWith('hello world', expect.objectContaining({ name: 'tts' }));
-    });
-
-    it('routes tts-download port to callTTS (shared handler)', async () => {
-      const port = createMockPortForRoute('tts-download');
-      onConnectListener()!(port);
-      port._receiveMessage({ type: 'tts', text: 'download me' });
-
-      await vi.waitFor(() => expect(callTTS).toHaveBeenCalled());
+      expect(port.onMessage.addListener).not.toHaveBeenCalled();
     });
 
     it('routes suggest-questions port to callSuggestQuestions', async () => {

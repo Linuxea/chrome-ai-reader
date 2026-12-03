@@ -53,7 +53,7 @@ vi.mock('@/panel/lib/tts/engine', () => {
     abort(): void { /* no-op */ }
     notifyProgress(): void { /* no-op */ }
   }
-  return { TTSSynthEngine: FakeEngine, getTTSVoice: () => ({}) };
+  return { TTSSynthEngine: FakeEngine, getTtsConfig: () => ({}) };
 });
 
 import { initTTS, handleTTSButtonClick, handleTTSDownloadClick, stopAllTTS, ttsAutoplayStart, ttsAutoplayAbort } from '@/panel/lib/tts-controller';
@@ -86,8 +86,8 @@ describe('TTS natural-finish wiring (full-stop hook)', () => {
 });
 
 // A failed synthesis stops playback. It used to stop SILENTLY — the reason
-// only reached the console — so a missing credential (e.g. an App ID wiped by
-// Chrome sync) looked like a button that did nothing.
+// only reached the console — so a missing credential (the 3.0 API Key) looked
+// like a button that did nothing.
 describe('TTS failures are said out loud', () => {
   beforeEach(() => {
     engineEnds.failWith = null;
@@ -102,7 +102,7 @@ describe('TTS failures are said out loud', () => {
     engineEnds.failWith = { message: 'error.noTtsConfig', errorKey: 'error.noTtsConfig' };
     handleTTSButtonClick({ tabId: 42, msgId: 'm3', markdown: '一段回答' });
 
-    await vi.waitFor(() => expect(lastToast()?.message).toBe('请先在设置页面配置 TTS 语音合成'));
+    await vi.waitFor(() => expect(lastToast()?.message).toBe('请先在设置页面填写 TTS 的 API Key'));
     expect(lastToast()?.kind).toBe('error');
     // …and the playback is still stopped cleanly (no zombie loading).
     await vi.waitFor(() => expect(useTTSStore.getState().playing).toBe(false));
@@ -113,6 +113,18 @@ describe('TTS failures are said out loud', () => {
     handleTTSButtonClick({ tabId: 42, msgId: 'm4', markdown: '一段回答' });
 
     await vi.waitFor(() => expect(lastToast()?.message).toBe('TTS 错误：speaker not found'));
+  });
+
+  it('the 3.0 error classes each name their fix, with the API detail after them', async () => {
+    engineEnds.failWith = {
+      message: 'invalid_api_key: Invalid API key (request_id req-1)',
+      errorKey: 'error.ttsAuth',
+    };
+    handleTTSButtonClick({ tabId: 42, msgId: 'm8', markdown: '一段回答' });
+
+    await vi.waitFor(() =>
+      expect(lastToast()?.message).toBe('语音合成鉴权失败，请检查 API Key：invalid_api_key: Invalid API key (request_id req-1)'),
+    );
   });
 
   it('a failure without an error key shows the raw message', async () => {
@@ -127,7 +139,7 @@ describe('TTS failures are said out loud', () => {
     handleTTSDownloadClick({ tabId: 42, msgId: 'm6', markdown: '一段回答' });
     expect(useTTSStore.getState().downloading).toEqual({ tabId: 42, msgId: 'm6' });
 
-    await vi.waitFor(() => expect(lastToast()?.message).toBe('请先在设置页面配置 TTS 语音合成'));
+    await vi.waitFor(() => expect(lastToast()?.message).toBe('请先在设置页面填写 TTS 的 API Key'));
     expect(useTTSStore.getState().downloading).toBeNull();
   });
 

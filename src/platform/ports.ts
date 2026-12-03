@@ -29,8 +29,6 @@ export function openPort(name: PortName): chrome.runtime.Port {
 // than magic strings, and so renames touch one place.
 
 export const openAIChatPort = (): chrome.runtime.Port => openPort(PORT_NAMES.AI_CHAT);
-export const openTTSPort = (): chrome.runtime.Port => openPort(PORT_NAMES.TTS);
-export const openTTSDownloadPort = (): chrome.runtime.Port => openPort(PORT_NAMES.TTS_DOWNLOAD);
 export const openSuggestPort = (): chrome.runtime.Port => openPort(PORT_NAMES.SUGGEST_QUESTIONS);
 export const openPodcastLLMPort = (): chrome.runtime.Port => openPort(PORT_NAMES.PODCAST_LLM);
 export const openPodcastAudioPort = (): chrome.runtime.Port => openPort(PORT_NAMES.PODCAST_AUDIO);

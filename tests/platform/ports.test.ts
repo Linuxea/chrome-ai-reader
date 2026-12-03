@@ -15,8 +15,6 @@ vi.stubGlobal('chrome', {
 import {
   openPort,
   openAIChatPort,
-  openTTSPort,
-  openTTSDownloadPort,
   openSuggestPort,
   openPodcastLLMPort,
   openPodcastAudioPort,
@@ -37,8 +35,6 @@ describe('platform/ports', () => {
   // This guards against typos when call sites reference port names by string.
   it.each([
     ['openAIChatPort', openAIChatPort, 'ai-chat'],
-    ['openTTSPort', openTTSPort, 'tts'],
-    ['openTTSDownloadPort', openTTSDownloadPort, 'tts-download'],
     ['openSuggestPort', openSuggestPort, 'suggest-questions'],
     ['openPodcastLLMPort', openPodcastLLMPort, 'podcast-llm'],
     ['openPodcastAudioPort', openPodcastAudioPort, 'podcast-audio'],

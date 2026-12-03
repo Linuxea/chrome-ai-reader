@@ -18,7 +18,8 @@ import { readSettings, writeSettings } from '@/platform/settings';
 import { onSyncChange } from '@/platform/storage';
 import * as core from '@/panel/state';
 import { stripMarkdown, splitToSegments } from '@/panel/lib/tts/utils';
-import { TTSSynthEngine, getTTSVoice } from '@/panel/lib/tts/engine';
+import { TTSSynthEngine, getTtsConfig } from '@/panel/lib/tts/engine';
+import { removeTtsHandshakeRule } from '@/panel/lib/tts/transport';
 import {
   initTTSPlayback as playerStart,
   stopTTSPlayback,
@@ -75,9 +76,11 @@ function startDownload(origin: { tabId: number | null; msgId: string | null }, m
   setTTSView({ downloading: origin });
   _downloadChunks = [];
   _downloadEngine = new TTSSynthEngine({
-    voice: getTTSVoice(),
+    config: getTtsConfig(),
     // No playback clock — synthesize at full speed (bounded by maxInflight).
     getBufferedAheadMs: () => 0,
+    // Two sockets in parallel: speed matters here, continuity does not.
+    mode: 'download',
     onSegmentAudio: bytes => { _downloadChunks.push(bytes); },
     onDrained: () => {
       if (_downloadChunks.length > 0) {
@@ -122,6 +125,10 @@ function reportTTSError(message: string, errorKey?: string): void {
 export function initTTS(): void {
   if (_initialized) return;
   _initialized = true;
+
+  // A handshake rule could only be left behind by a page torn down mid-handshake.
+  // It carries the API Key, so sweep it.
+  void removeTtsHandshakeRule();
 
   // Natural end of playback (all segments played out) flows through the
   // player's maybeFinished → fullStop hook. Without this wiring the player

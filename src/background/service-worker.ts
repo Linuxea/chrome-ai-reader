@@ -1,10 +1,9 @@
 import { callOpenAI, callSuggestQuestions } from './sw-openai';
-import { callTTS } from './sw-tts';
 import { callPodcast } from './sw-podcast';
 import { annotateChunk } from './sw-annotation';
 import { PORT_NAMES } from '../shared/protocol';
 import type {
-  AIChatRequest, TTSRequest, SuggestRequest, PodcastAudioRequest, AnnotationRequest,
+  AIChatRequest, SuggestRequest, PodcastAudioRequest, AnnotationRequest,
   SelectionChangedMessage, FetchModelsMessage,
 } from '../shared/protocol';
 import { registerPort, registerMessage, dispatchConnect, dispatchMessage } from './sw-router';
@@ -49,13 +48,6 @@ registerPort(PORT_NAMES.AI_CHAT, 'extension', async (msg, port) => {
     });
   }
 });
-
-const ttsHandler = async (msg: Record<string, unknown>, port: chrome.runtime.Port) => {
-  const req = msg as unknown as TTSRequest;
-  if (req.type === 'tts') await callTTS(req.text, port);
-};
-registerPort(PORT_NAMES.TTS, 'extension', ttsHandler);
-registerPort(PORT_NAMES.TTS_DOWNLOAD, 'extension', ttsHandler);
 
 registerPort(PORT_NAMES.SUGGEST_QUESTIONS, 'extension', async (msg, port) => {
   const req = msg as unknown as SuggestRequest;
