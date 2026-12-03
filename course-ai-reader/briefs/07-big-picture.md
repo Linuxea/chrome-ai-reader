@@ -88,7 +88,7 @@ The repo has `tests/shared/no-inline-prompts.test.ts`, which fails the build if 
      - 内容脚本 content/ — desc: "读正文、切段落、划线高亮、批注气泡。"
      - 后台 worker background/ — desc: "chat-runner 统一调度所有模型调用；providers/ 适配各家协议；sw-router 决定谁能调。"
    - `arch-zone-external` label "浏览器外":
-     - 模型 / 搜索 / TTS / 本地代理
+     - 模型 / 搜索 / 语音（朗读、播客）
    - `arch-zone-browser` (second zone) label "浏览器里（数据）":
      - IndexedDB（5 张表）、storage.sync / local / session
    - Under it a `callout callout-accent` aha: **「整个扩展没有一个后端服务器」** —— 你装的这个"小🍐子"，全部代码都在你自己的浏览器里跑。唯一的外部依赖是模型 API 和 TTS。隐私上的含义：文章内容只会发给你自己配的那个 API 地址。

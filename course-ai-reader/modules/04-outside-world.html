@@ -31,9 +31,9 @@
               <div class="arch-icon">🔊</div>
               <span>火山引擎 TTS</span>
             </div>
-            <div class="arch-component" data-desc="你自己机器上跑的一个小 Node 服务，只为播客功能存在。127.0.0.1:3456，只听本机。">
-              <div class="arch-icon">🖥️</div>
-              <span>本地代理</span>
+            <div class="arch-component" data-desc="把对话脚本变成两位主持人的播客音频。和朗读共用同一把 API Key，走 HTTP 接口，不需要本地代理。">
+              <div class="arch-icon">🎙️</div>
+              <span>豆包语音播客</span>
             </div>
           </div>
           <div class="arch-zone arch-zone-browser">
@@ -83,7 +83,7 @@
           <div class="callout-icon">💰</div>
           <div class="callout-content">
             <strong class="callout-title">成本发生在哪</strong>
-            <p>钱花在模型和 TTS 上。本地代理、IndexedDB、浏览器存储都不花钱。所以「要不要加这个功能」这个问题，先看它会不会多调一次模型。</p>
+            <p>钱花在模型、朗读和播客上。IndexedDB、浏览器存储都不花钱。所以「要不要加这个功能」这个问题，先看它会不会多调一次模型。</p>
           </div>
         </div>
       </section>
@@ -451,69 +451,85 @@
 
       <!-- ══════════════════ SCREEN 7 ══════════════════ -->
       <section class="screen animate-in">
-        <h2 class="screen-heading">播客功能为什么需要一个本地小服务器？</h2>
+        <h2 class="screen-heading">播客这一层：为什么不再需要本地小服务器</h2>
 
-        <p>播客功能要跟火山引擎的 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span> 说话，但浏览器有个规矩：扩展不能给 WebSocket 的握手随意加自定义<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>。解法是一条「<strong>会话级规则</strong>」—— 临时给那个网址注入 <code>X-Api-*</code> 头，用完就删。（2026-12 实测补充：Chrome 并不把这类规则作用到 <strong>worker</strong> 发起的 WebSocket 上，所以播客的「直连」目前实际总会回退到本地代理；朗读功能正是因此改成了由面板自己连线，见上一屏。）</p>
+        <p>播客以前只能走一条 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span>，而浏览器不让代码给 WebSocket 的握手随意加<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span> —— 火山的鉴权恰恰靠请求头。于是先后有过两个绕路的办法：在本机跑一个小 Node 服务代为连线（本地代理，每次都得先启动），或者让 worker 自己连线、再用一条临时规则把请求头塞进去（直连，在现在的 Chrome 上并不生效）。</p>
+
+        <p>现在的解法简单得多：火山引擎给播客提供了一个普通 HTTP 接口。<code>fetch</code> 天生就能带请求头，所以 worker 自己发请求就行 —— 不用代理，不用规则，也不用开关。它用的钥匙和朗读是同一把 API Key。</p>
 
         <div class="translation-block animate-in">
           <div class="translation-code">
             <span class="translation-label">CODE</span>
             <pre><code>
-<span class="code-line"><span class="code-keyword">export const</span> PODCAST_RULE_ID = 4201;</span>
-<span class="code-line"></span>
-<span class="code-line">    condition: { urlFilter: `|${PODCAST_WS_URL}`, resourceTypes: [<span class="code-string">'websocket'</span>], tabIds: [-1] },</span>
-<span class="code-line">  } <span class="code-keyword">as unknown as</span> chrome.declarativeNetRequest.Rule;</span>
-<span class="code-line">  <span class="code-keyword">await</span> chrome.declarativeNetRequest.<span class="code-function">updateSessionRules</span>({ removeRuleIds: [PODCAST_RULE_ID], addRules: [rule] });</span>
-    </code></pre>
+<span class="code-line">    <span class="code-keyword">const</span> response = <span class="code-keyword">await</span> <span class="code-function">fetch</span>(<span class="code-property">PODCAST_SSE_URL</span>, {</span>
+<span class="code-line">      <span class="code-property">method</span>: <span class="code-string">'POST'</span>,</span>
+<span class="code-line">      <span class="code-property">headers</span>: {</span>
+<span class="code-line">        <span class="code-string">'Content-Type'</span>: <span class="code-string">'application/json'</span>,</span>
+<span class="code-line">        <span class="code-property">Accept</span>: <span class="code-string">'text/event-stream'</span>,</span>
+<span class="code-line">        <span class="code-string">'x-api-key'</span>: config.<span class="code-property">speechApiKey</span>,</span>
+<span class="code-line">        <span class="code-string">'x-api-resource-id'</span>: config.<span class="code-property">podcastResourceId</span> || <span class="code-property">DEFAULT_PODCAST_RESOURCE_ID</span>,</span>
+<span class="code-line">      },</span>
+            </code></pre>
           </div>
           <div class="translation-english">
             <span class="translation-label">PLAIN ENGLISH</span>
             <div class="translation-lines">
-              <p class="tl">这条临时规则的编号是 4201 —— 固定编号，用完才能精确地删掉它。</p>
-              <p class="tl">它只对这一个网址生效，而且只拦 websocket 类型的请求。</p>
-              <p class="tl"><code>tabIds: [-1]</code> 的意思是「所有标签页」—— 包括没有标签页的 worker 自己发起的连接。</p>
-              <p class="tl">装规则：先把同编号的旧规则移除，再加上新规则。</p>
-              <p class="tl">这套规则只在当前这次浏览器会话里有效，关掉浏览器就没了 —— 这也是「会话级」的含义。</p>
+              <p class="tl">worker 自己向播客接口发一个普通的 HTTP 请求。</p>
+              <p class="tl">POST：把两位主持人的对话脚本放在请求体里送过去。</p>
+              <p class="tl">请求头从这儿开始 —— 整件事的关键就在这几行。</p>
+              <p class="tl">内容类型：请求体是 JSON。</p>
+              <p class="tl">告诉服务端：请用「事件流」一小块一小块地回，别等全部合成完。</p>
+              <p class="tl">钥匙：和朗读共用的那把 API Key。普通请求本来就能自己带请求头，所以什么都不用绕。</p>
+              <p class="tl">资源 ID：告诉服务端按哪个产品计费，没填就用默认值。</p>
+              <p class="tl">请求头到此结束。</p>
             </div>
           </div>
         </div>
 
         <div class="pattern-cards stagger-children animate-in">
           <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-2)">
-            <div class="pattern-icon" style="background: var(--color-actor-2)">⚡</div>
-            <h4 class="pattern-title">直连模式（默认关闭）</h4>
-            <p class="pattern-desc">worker 自己开 WebSocket，靠那条会话级规则给握手注入 <code>X-Api-*</code> 头。省掉本地服务，但依赖浏览器允许改握手头 —— 不同版本浏览器表现未必一致。</p>
+            <div class="pattern-icon" style="background: var(--color-actor-2)">🌀</div>
+            <h4 class="pattern-title">以前：WebSocket，只好绕路</h4>
+            <p class="pattern-desc">要么在本机跑一个小 Node 服务代为连线（每次都得先启动），要么让 worker 自己连线、再用一条临时规则把请求头塞进去（在现在的 Chrome 上不生效）。</p>
           </div>
           <div class="pattern-card animate-in" style="border-top: 3px solid var(--color-actor-5)">
-            <div class="pattern-icon" style="background: var(--color-actor-5)">🖥️</div>
-            <h4 class="pattern-title">本地代理模式（默认）</h4>
-            <p class="pattern-desc">本机跑一个小 Node 服务（<code>127.0.0.1:3456</code>），由它去连 WebSocket 并加头。浏览器对本地服务发起的普通请求没有握手头的限制，最稳 —— 而且它只听本机，还会拒绝不是扩展发来的请求。</p>
+            <div class="pattern-icon" style="background: var(--color-actor-5)">🛣️</div>
+            <h4 class="pattern-title">现在：普通 HTTP 请求</h4>
+            <p class="pattern-desc"><code>fetch</code> 本来就能带请求头。worker 直接请求播客的 HTTP 接口：不用代理、不用规则、不用开关，钥匙和朗读是同一把。</p>
           </div>
         </div>
 
-        <p><strong>直连失败会自动回退</strong>，你不用手动切模式：</p>
+        <p><strong>现在的快递流程长这样：</strong></p>
 
         <div class="step-cards stagger-children animate-in">
           <div class="step-card animate-in">
             <div class="step-num">1</div>
             <div class="step-body">
-              <strong>先试直连</strong>
-              <p>worker 自己开 WebSocket，握手时靠刚装好的会话规则加头</p>
+              <strong>worker 发请求</strong>
+              <p>把两位主持人的对话脚本，连同 API Key，一起 POST 给播客接口</p>
             </div>
           </div>
           <div class="step-card animate-in">
             <div class="step-num">2</div>
             <div class="step-body">
-              <strong>连不上就回退</strong>
-              <p>握手被拒、超时之类的失败，自动改走本地代理，并把那条规则删掉</p>
+              <strong>服务端按事件流回</strong>
+              <p>音频一小块一小块地回来，中间夹着「第几轮开始、第几轮结束」的时间信息</p>
             </div>
           </div>
           <div class="step-card animate-in">
             <div class="step-num">3</div>
             <div class="step-body">
-              <strong>代理兜底</strong>
-              <p>本地代理连的是官方地址，拿到音频后原样送回 worker</p>
+              <strong>worker 转译给面板</strong>
+              <p>翻译成面板一直在用的那几种消息，播放器接力播</p>
             </div>
+          </div>
+        </div>
+
+        <div class="callout callout-warning">
+          <div class="callout-icon">⚠️</div>
+          <div class="callout-content">
+            <strong class="callout-title">这个接口拒绝你的时候，也回 200</strong>
+            <p>Key 填错了，HTTP 状态码照样是 200，错误藏在事件流里（一个编号 153 的事件，写着 Invalid X-Api-Key）。所以代码从不凭状态码下结论：读到这个事件就明确提示「播客鉴权失败」；流要是中途断了，或者 120 秒没动静，也当作错误报出来，不会让界面一直转圈。</p>
           </div>
         </div>
       </section>

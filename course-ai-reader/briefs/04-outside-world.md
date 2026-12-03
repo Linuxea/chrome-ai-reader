@@ -111,16 +111,17 @@ export function withWebSearch(messages: WireMessage[], web: ChatRequest['webSear
 }
 ```
 
-### Snippet F — the podcast local proxy and the header-injection session rule (`src/background/podcast-direct.ts:17`, `51-53`)
+### Snippet F — the podcast request: a plain `fetch` with the speech API Key (`src/background/sw-podcast.ts`) — verbatim
 
 ```ts
-export const PODCAST_RULE_ID = 4201;
-```
-
-```ts
-    condition: { urlFilter: `|${PODCAST_WS_URL}`, resourceTypes: ['websocket'], tabIds: [-1] },
-  } as unknown as chrome.declarativeNetRequest.Rule;
-  await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: [PODCAST_RULE_ID], addRules: [rule] });
+    const response = await fetch(PODCAST_SSE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        'x-api-key': config.speechApiKey,
+        'x-api-resource-id': config.podcastResourceId || DEFAULT_PODCAST_RESOURCE_ID,
+      },
 ```
 
 ### Snippet G — one IndexedDB for everything (`src/shared/db.ts:21`, `27-38`)
@@ -148,11 +149,11 @@ function upgrade(db: IDBDatabase): void {
      - 模型 API — desc: "DeepSeek（默认）/ OpenAI 兼容的任何服务（Ollama、vLLM、Ark）/ Anthropic Claude。答一句话算一句话的钱。"
      - 联网搜索 — desc: "不是独立服务 —— 是 DeepSeek 服务端自带的一个工具。声明它，模型自己决定要不要用。"
      - 火山引擎 TTS — desc: "文字转语音。用一把 API Key 鉴权，按字符计费。"
-     - 本地代理 — desc: "你自己机器上跑的一个小 Node 服务，只为播客功能存在。127.0.0.1:3456，只听本机。"
+     - 豆包语音播客 — desc: "把对话脚本变成两位主持人的播客音频。和朗读共用同一把 API Key，走 HTTP 接口，不需要本地代理。"
    - `arch-zone-browser` label "你自己机器上的数据":
      - storage.sync / storage.local / storage.session — desc: "三个不同的抽屉：跟账号走的、只在本机的、关掉浏览器就消失的。"
      - IndexedDB — desc: "一个真正的数据库，5 张表：对话、高亮、批注、翻译、TTS 音频缓存。"
-   - Add `callout callout-info`: **「成本发生在哪」** —— 钱花在模型和 TTS 上。本地代理、IndexedDB、浏览器存储都不花钱。所以"要不要加功能"这个问题，先看它会不会多调一次模型。
+   - Add `callout callout-info`: **「成本发生在哪」** —— 钱花在模型、朗读和播客上。IndexedDB、浏览器存储都不花钱。所以"要不要加功能"这个问题，先看它会不会多调一次模型。
 
 2. **两个模型服务商，一套代码** — code↔English translation block with Snippet A. Explain: 这个扩展同时支持 DeepSeek/OpenAI 兼容协议 和 Anthropic 原生协议。用户只改一个设置项，worker 换掉整个"翻译官"。
    - Add a `pattern-cards` × 2: "OpenAI 兼容协议" (一行 JSON、一行 SSE、几乎所有厂商都抄) vs "Anthropic 原生协议" (消息是数组、内容是分块、thinking 是独立字段).
@@ -165,9 +166,10 @@ function upgrade(db: IDBDatabase): void {
 4. **换个服务商就报 400？这个项目自己会"降级"** — code↔English translation block with Snippet C. Explain 能力记忆（capabilities）：某个服务商不支持 `response_format`（JSON 模式）或 `stream_options`（要 token 数）时，第一次被拒就记住，以后再也不发那个字段。
    - Add `callout callout-info`: 这就是为什么有些 AI 工具"第一次报错，第二次就好了" —— 服务端记住了你。
 
-5. **播客功能为什么需要一个本地小服务器？** — Explain the WebSocket + 特殊请求头 problem. Use Snippet F. Explain declarativeNetRequest session rule: 浏览器扩展不能给 WebSocket 握手随意加自定义头，所以用一条"会话级规则"临时给那个 URL 注入 `X-Api-*` 头，用完删掉。
-   - Explain the fallback: 直连失败 → 自动回退到本地代理。
-   - `pattern-cards` × 2: "直连模式（默认关闭）" vs "本地代理模式（默认）".
+5. **播客这一层：为什么不再需要本地小服务器** — 历史（一句话带过）：播客以前只有 WebSocket，浏览器不给它的握手加请求头，于是先后有过「本地代理」（本机跑小 Node 服务代为连线，每次得先启动）和「直连」（worker 自己连线 + 临时规则塞请求头，在现在的 Chrome 上不生效）两个绕路办法。现在：火山提供普通 HTTP 接口，`fetch` 天生能带请求头，worker 自己发请求即可，钥匙和朗读是同一把 API Key。Use Snippet F.
+   - `pattern-cards` × 2: "以前：WebSocket，只好绕路" vs "现在：普通 HTTP 请求".
+   - `step-cards` × 3: worker 发请求（脚本 + API Key）→ 服务端按事件流回音频（夹着每轮开始 / 结束时间）→ worker 转译给面板，播放器接力播。
+   - `callout callout-warning`: **「这个接口拒绝你的时候，也回 200」** —— Key 错了状态码仍是 200，错误在事件流里（事件 153，Invalid X-Api-Key）；代码不凭状态码下结论，读到它就提示「播客鉴权失败」；流中途断掉或 120 秒无动静也当错误报出。
 
 6. **小测验：外部这一层** — 3 questions:
    - Q1: 你把 API 地址换成公司的自建 vLLM，第一次请求 400 说 "response_format unsupported"。第二次同样的请求成功了。为什么？ → correct: 能力降级记忆，第一次被拒后就把那个字段记下了
