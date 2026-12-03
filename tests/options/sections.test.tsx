@@ -26,6 +26,7 @@ import { setLanguage, t } from '@/shared/i18n.js';
 import { useSettingsStore } from '@/options/settings-store';
 import { AppearanceSection } from '@/options/sections/AppearanceSection';
 import { TtsSection } from '@/options/sections/TtsSection';
+import { PodcastSection } from '@/options/sections/PodcastSection';
 import { SuggestSection } from '@/options/sections/SuggestSection';
 import { ComposerToolsSection } from '@/options/sections/ComposerToolsSection';
 import { QuickCommandsSection } from '@/options/sections/QuickCommandsSection';
@@ -76,22 +77,49 @@ describe('AppearanceSection', () => {
 });
 
 describe('TtsSection', () => {
-  it('persists credentials on blur (empty → remove)', async () => {
-    store.sync.ttsAppId = 'old-id';
+  it('persists the API Key on blur (empty → remove), as a secret in local storage', async () => {
+    store.local.ttsApiKey = 'old-key';
     render(<TtsSection />);
 
-    const appId = screen.getByLabelText(t('settings.tts.appId'), { exact: false });
+    const apiKey = screen.getByLabelText(t('settings.tts.apiKey'), { exact: false });
+    fireEvent.change(apiKey, { target: { value: 'key-1' } });
+    fireEvent.blur(apiKey);
+    await waitFor(() => expect(store.local.ttsApiKey).toBe('key-1'));
+    expect(store.sync.ttsApiKey).toBeUndefined();
+
+    fireEvent.change(apiKey, { target: { value: '' } });
+    fireEvent.blur(apiKey);
+    await waitFor(() => expect(store.local.ttsApiKey).toBeUndefined());
+  });
+
+  it('persists the voice id, and shows the default voice as the placeholder', async () => {
+    render(<TtsSection />);
+
+    const voice = screen.getByLabelText(t('settings.tts.voice'), { exact: false });
+    expect(voice).toHaveAttribute('placeholder', 'ICL_uranus_female_zh_wumeikeren_tob_v3');
+    fireEvent.change(voice, { target: { value: 'my_voice' } });
+    fireEvent.blur(voice);
+    await waitFor(() => expect(store.sync.ttsVoice).toBe('my_voice'));
+  });
+});
+
+describe('PodcastSection', () => {
+  it("keeps the podcast's old-console credentials apart from the TTS API Key", async () => {
+    render(<PodcastSection />);
+
+    const appId = screen.getByLabelText(t('settings.podcast.appId'), { exact: false });
     fireEvent.change(appId, { target: { value: 'app-1' } });
     fireEvent.blur(appId);
     await waitFor(() => expect(store.sync.ttsAppId).toBe('app-1'));
 
-    fireEvent.change(appId, { target: { value: '' } });
-    fireEvent.blur(appId);
-    await waitFor(() => expect(store.sync.ttsAppId).toBeUndefined());
+    const accessKey = screen.getByLabelText(t('settings.podcast.accessKey'), { exact: false });
+    fireEvent.change(accessKey, { target: { value: 'token-1' } });
+    fireEvent.blur(accessKey);
+    await waitFor(() => expect(store.local.ttsAccessKey).toBe('token-1'));
   });
 
   it('toggles write immediately', async () => {
-    render(<TtsSection />);
+    render(<PodcastSection />);
     const row = screen.getByText(t('settings.podcast.direct')).closest('.toggle-row')!;
     fireEvent.click(row.querySelector('input[type="checkbox"]')!);
     await waitFor(() => expect(store.sync.podcastDirect).toBe(true));

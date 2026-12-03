@@ -56,12 +56,12 @@ export interface SettingsStore {
   systemPrompt: string;
   citations: boolean;
   webSearch: boolean;
+  ttsApiKey: string;
+  ttsVoice: string;
+  ttsAutoPlay: boolean;
   ttsAppId: string;
   ttsAccessKey: string;
-  ttsResourceId: string;
   podcastResourceId: string;
-  ttsSpeaker: string;
-  ttsAutoPlay: boolean;
   podcastDirect: boolean;
   suggestQuestions: boolean;
   composerTools: ComposerToolId[];
@@ -125,12 +125,12 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
   systemPrompt: '',
   citations: true,
   webSearch: true,
+  ttsApiKey: '',
+  ttsVoice: '',
+  ttsAutoPlay: false,
   ttsAppId: '',
   ttsAccessKey: '',
-  ttsResourceId: '',
   podcastResourceId: '',
-  ttsSpeaker: '',
-  ttsAutoPlay: false,
   podcastDirect: false,
   suggestQuestions: true,
   composerTools: [...COMPOSER_TOOL_IDS],
@@ -175,11 +175,11 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
       apiBase: text('apiBase'),
       modelName: text('modelName'),
       systemPrompt: text('systemPrompt'),
+      ttsApiKey: text('ttsApiKey'),
+      ttsVoice: text('ttsVoice'),
       ttsAppId: text('ttsAppId'),
       ttsAccessKey: text('ttsAccessKey'),
-      ttsResourceId: text('ttsResourceId'),
       podcastResourceId: text('podcastResourceId'),
-      ttsSpeaker: text('ttsSpeaker'),
       citations: bool('citations', true),
       webSearch: bool('webSearch', true),
       ttsAutoPlay: bool('ttsAutoPlay', false),

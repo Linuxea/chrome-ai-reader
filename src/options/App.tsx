@@ -15,6 +15,7 @@ import { StatusToast } from './components/StatusToast';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { LlmSection } from './sections/LlmSection';
 import { TtsSection } from './sections/TtsSection';
+import { PodcastSection } from './sections/PodcastSection';
 import { SuggestSection } from './sections/SuggestSection';
 import { ComposerToolsSection } from './sections/ComposerToolsSection';
 import { QuickCommandsSection } from './sections/QuickCommandsSection';
@@ -30,11 +31,11 @@ const SYNCED_KEYS: readonly SettingKey[] = [
   'systemPrompt',
   'citations',
   'webSearch',
+  'ttsApiKey',
+  'ttsVoice',
   'ttsAppId',
   'ttsAccessKey',
-  'ttsResourceId',
   'podcastResourceId',
-  'ttsSpeaker',
   'ttsAutoPlay',
   'podcastDirect',
   'suggestQuestions',
@@ -119,6 +120,7 @@ export default function App() {
             <AppearanceSection />
             <LlmSection />
             <TtsSection />
+            <PodcastSection />
             <SuggestSection />
             <ComposerToolsSection />
             <QuickCommandsSection />

@@ -19,14 +19,16 @@ import {
 
 describe('buildExportData', () => {
   it('redacts secrets by default, includes them when opted in', () => {
-    const stored = { apiKey: 'sk-live', ttsAccessKey: 'tok', apiBase: 'https://x' };
+    const stored = { apiKey: 'sk-live', ttsApiKey: 'tts-key', ttsAccessKey: 'tok', apiBase: 'https://x' };
     const redacted = buildExportData(stored, undefined, false);
     expect(redacted.apiKey).toBeUndefined();
+    expect(redacted.ttsApiKey).toBeUndefined();
     expect(redacted.ttsAccessKey).toBeUndefined();
     expect(redacted.apiBase).toBe('https://x');
 
     const full = buildExportData(stored, undefined, true);
     expect(full.apiKey).toBe('sk-live');
+    expect(full.ttsApiKey).toBe('tts-key');
     expect(full.ttsAccessKey).toBe('tok');
   });
 
@@ -50,16 +52,19 @@ describe('buildExportData', () => {
     ).toEqual([{ name: 'a', prompt: 'p' }]);
   });
 
-  it('covers exactly the legacy SYNC_FIELDS set', () => {
+  it('covers exactly the settings set (TTS 3.0 API Key + voice, podcast credentials apart)', () => {
     expect(BACKUP_FIELDS).toEqual(
       expect.arrayContaining([
         'provider', 'apiKey', 'apiBase', 'modelName', 'systemPrompt',
-        'ttsAppId', 'ttsAccessKey', 'ttsResourceId', 'podcastResourceId', 'ttsSpeaker',
+        'ttsApiKey', 'ttsVoice', 'ttsAppId', 'ttsAccessKey', 'podcastResourceId',
         'suggestQuestions', 'ttsAutoPlay', 'citations', 'webSearch', 'podcastDirect',
         'themeName', 'language', 'composerTools',
       ]),
     );
     expect(BACKUP_FIELDS).toHaveLength(18);
+    // the retired 2.0 keys travel no more
+    expect(BACKUP_FIELDS).not.toContain('ttsResourceId');
+    expect(BACKUP_FIELDS).not.toContain('ttsSpeaker');
   });
 });
 
@@ -68,6 +73,7 @@ describe('planImport', () => {
     const plan = planImport({ version: 1, webSearch: false });
     expect(plan.toRemove).not.toContain('apiKey');
     expect(plan.toRemove).not.toContain('ttsAccessKey');
+    expect(plan.toRemove).not.toContain('ttsApiKey');
     // …but non-secret text keys the backup lacks ARE cleared
     expect(plan.toRemove).toContain('apiBase');
     expect(plan.toRemove).toContain('provider');
