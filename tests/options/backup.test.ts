@@ -19,27 +19,26 @@ import {
 
 describe('buildExportData', () => {
   it('redacts secrets by default, includes them when opted in', () => {
-    const stored = { apiKey: 'sk-live', ttsApiKey: 'tts-key', ttsAccessKey: 'tok', apiBase: 'https://x' };
+    const stored = { apiKey: 'sk-live', speechApiKey: 'speech-key', apiBase: 'https://x' };
     const redacted = buildExportData(stored, undefined, false);
     expect(redacted.apiKey).toBeUndefined();
-    expect(redacted.ttsApiKey).toBeUndefined();
-    expect(redacted.ttsAccessKey).toBeUndefined();
+    expect(redacted.speechApiKey).toBeUndefined(); // read-aloud AND the podcast go through this one
     expect(redacted.apiBase).toBe('https://x');
 
     const full = buildExportData(stored, undefined, true);
     expect(full.apiKey).toBe('sk-live');
-    expect(full.ttsApiKey).toBe('tts-key');
-    expect(full.ttsAccessKey).toBe('tok');
+    expect(full.speechApiKey).toBe('speech-key');
   });
 
   it('carries checkboxes only when stored, text only when truthy', () => {
     const data = buildExportData(
-      { webSearch: false, citations: true, podcastDirect: false, modelName: '', systemPrompt: 'p' },
+      { webSearch: false, citations: true, ttsAutoPlay: true, modelName: '', systemPrompt: 'p' },
       undefined,
       false,
     );
     expect(data.webSearch).toBe(false); // false still exports — it is set
     expect(data.citations).toBe(true);
+    expect(data.ttsAutoPlay).toBe(true);
     expect(data.modelName).toBeUndefined(); // empty text is skipped
     expect(data.systemPrompt).toBe('p');
   });
@@ -52,19 +51,18 @@ describe('buildExportData', () => {
     ).toEqual([{ name: 'a', prompt: 'p' }]);
   });
 
-  it('covers exactly the settings set (TTS 3.0 API Key + voice, podcast credentials apart)', () => {
-    expect(BACKUP_FIELDS).toEqual(
-      expect.arrayContaining([
-        'provider', 'apiKey', 'apiBase', 'modelName', 'systemPrompt',
-        'ttsApiKey', 'ttsVoice', 'ttsAppId', 'ttsAccessKey', 'podcastResourceId',
-        'suggestQuestions', 'ttsAutoPlay', 'citations', 'webSearch', 'podcastDirect',
-        'themeName', 'language', 'composerTools',
-      ]),
-    );
-    expect(BACKUP_FIELDS).toHaveLength(18);
-    // the retired 2.0 keys travel no more
-    expect(BACKUP_FIELDS).not.toContain('ttsResourceId');
-    expect(BACKUP_FIELDS).not.toContain('ttsSpeaker');
+  it('covers exactly the settings set (one speech API Key for read-aloud and the podcast)', () => {
+    expect(BACKUP_FIELDS).toEqual([
+      'provider', 'apiKey', 'apiBase', 'modelName', 'systemPrompt',
+      'speechApiKey', 'ttsVoice', 'podcastResourceId',
+      'suggestQuestions', 'ttsAutoPlay', 'citations', 'webSearch',
+      'themeName', 'language', 'composerTools',
+    ]);
+    // retired keys travel no more: the 2.0 TTS ones, the old console's
+    // App ID / Access Token, and the podcast direct-mode switch
+    for (const retired of ['ttsResourceId', 'ttsSpeaker', 'ttsAppId', 'ttsAccessKey', 'podcastDirect']) {
+      expect(BACKUP_FIELDS).not.toContain(retired);
+    }
   });
 });
 
@@ -72,11 +70,16 @@ describe('planImport', () => {
   it('never clears keys a redacted backup lacks — secrets stay', () => {
     const plan = planImport({ version: 1, webSearch: false });
     expect(plan.toRemove).not.toContain('apiKey');
-    expect(plan.toRemove).not.toContain('ttsAccessKey');
-    expect(plan.toRemove).not.toContain('ttsApiKey');
+    expect(plan.toRemove).not.toContain('speechApiKey');
     // …but non-secret text keys the backup lacks ARE cleared
     expect(plan.toRemove).toContain('apiBase');
     expect(plan.toRemove).toContain('provider');
+  });
+
+  it('an old backup cannot resurrect retired keys (the old console credentials, the direct-mode switch)', () => {
+    const plan = planImport({ version: 1, ttsAppId: 'a', ttsAccessKey: 'k', podcastDirect: true, ttsSpeaker: 's' });
+    expect(plan.values).toEqual({});
+    expect(plan.composerTools).toBeNull();
   });
 
   it('removes checkbox keys the backup lacks (they fall back to defaults)', () => {

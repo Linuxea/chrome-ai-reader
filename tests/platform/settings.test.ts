@@ -46,16 +46,16 @@ beforeEach(() => {
 describe('platform/settings', () => {
   it('writes secrets to local (and clears them from sync), other settings to sync', async () => {
     store.sync.apiKey = 'old';
-    await writeSettings({ apiKey: 'sk-new', modelName: 'm', ttsAccessKey: 'tts' });
-    expect(store.local).toEqual({ apiKey: 'sk-new', ttsAccessKey: 'tts' });
+    await writeSettings({ apiKey: 'sk-new', modelName: 'm', speechApiKey: 'tts' });
+    expect(store.local).toEqual({ apiKey: 'sk-new', speechApiKey: 'tts' });
     expect(store.sync).toEqual({ modelName: 'm' });
   });
 
   it('reads secrets from local, falling back to sync for not-yet-migrated values', async () => {
     store.local.apiKey = 'sk-local';
-    store.sync.ttsAccessKey = 'tts-legacy';
-    const s = await readSettings(['apiKey', 'ttsAccessKey']);
-    expect(s).toEqual({ apiKey: 'sk-local', ttsAccessKey: 'tts-legacy' });
+    store.sync.speechApiKey = 'tts-legacy';
+    const s = await readSettings(['apiKey', 'speechApiKey']);
+    expect(s).toEqual({ apiKey: 'sk-local', speechApiKey: 'tts-legacy' });
   });
 
   it('applies defaults on read, but readStoredSettings shows only what is stored', async () => {
@@ -66,10 +66,10 @@ describe('platform/settings', () => {
   });
 
   it('migrateSecretsToLocal moves legacy secrets and never overwrites a newer local value', async () => {
-    store.sync = { apiKey: 'sync-key', ttsAccessKey: 'sync-tts', modelName: 'm' };
-    store.local = { ttsAccessKey: 'local-tts' };
+    store.sync = { apiKey: 'sync-key', speechApiKey: 'sync-tts', modelName: 'm' };
+    store.local = { speechApiKey: 'local-tts' };
     await migrateSecretsToLocal();
-    expect(store.local).toEqual({ apiKey: 'sync-key', ttsAccessKey: 'local-tts' });
+    expect(store.local).toEqual({ apiKey: 'sync-key', speechApiKey: 'local-tts' });
     expect(store.sync).toEqual({ modelName: 'm' });
     await migrateSecretsToLocal(); // idempotent
     expect(store.local.apiKey).toBe('sync-key');

@@ -7,9 +7,9 @@
     "dev": "concurrently \"vite build --watch\" \"node scripts/watch-iife.js\"",
     "build": "vite build && node build-extension.js",
     "build:win": "DIST_DIR=/mnt/d/chrome/chrome-ai-reader npm run build",
-    "lint": "eslint src/ proxy/ scripts/ build-extension.js vite.config.js vitest.config.js eslint.config.js && npm run lint:deps",
+    "lint": "eslint src/ scripts/ build-extension.js vite.config.js vitest.config.js eslint.config.js && npm run lint:deps",
     "lint:deps": "depcruise src --config .dependency-cruiser.cjs",
-    "format": "prettier --write 'src/**/*.js' 'proxy/**/*.js'",
+    "format": "prettier --write 'src/**/*.js'",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest"
@@ -43,7 +43,8 @@
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.70.1",
     "vite": "^6.0.0",
-    "vitest": "^4.1.7"
+    "vitest": "^4.1.7",
+    "ws": "^8.23.1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.128.0",

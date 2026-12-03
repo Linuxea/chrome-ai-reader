@@ -1,347 +1,324 @@
 /**
- * Tests for background/sw-podcast.ts — Podcast proxy SSE relay.
+ * Tests for background/sw-podcast.ts — the 豆包语音播客 HTTP SSE transport.
  *
- * Tests SSE event relaying (audio_chunk/round_start/round_end/done/error),
- * config validation, connectId generation, and proxy-not-reachable handling.
+ * The worker calls the API itself (one speech API Key, `x-api-key`) and
+ * relays the event stream to the panel as the same port messages the retired
+ * local proxy used to send. Covers the request shape, the event translation,
+ * the in-stream failure this endpoint answers with HTTP 200, the guards for a
+ * truncated or silent stream, and the abort when the panel disconnects.
  *
- * Pattern follows sw-openai.test.js: mock chrome.storage, sw-utils, fetch.
+ * Pattern follows sw-openai.test.js: mock chrome.storage (promise-style),
+ * mock sw-utils.safePostMessage, mock fetch with a ReadableStream SSE body.
  */
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 
-// --- Mock chrome.storage.sync.get (promise-style) ---
-const store: Record<string, unknown> = {
-  sync: {
-    ttsAppId: 'pod-app-id',
-    ttsAccessKey: 'pod-access-key',
-    podcastResourceId: 'volc.service_type.10050',
-  },
-};
-
+// --- chrome.storage: the speech key is a secret (local), the rest is sync ---
+const store: Record<string, Record<string, unknown>> = { sync: {}, local: {} };
 vi.stubGlobal('chrome', {
   storage: {
-    // Secrets are read from local first (platform/settings), then sync.
-    local: { get: () => Promise.resolve({}), set: () => Promise.resolve(), remove: () => Promise.resolve() },
-    sync: {
-      get(keys: string[] | string) {
-        const result: Record<string, unknown> = {};
-        const keyList = Array.isArray(keys) ? keys : [keys];
-        keyList.forEach(k => {
-          if ((store.sync as Record<string, unknown>)[k] !== undefined) {
-            result[k] = (store.sync as Record<string, unknown>)[k];
-          }
-        });
-        return Promise.resolve(result);
-      },
-    },
+    local: { get: (keys: string[]) => Promise.resolve(pick(store.local, keys)) },
+    sync: { get: (keys: string[]) => Promise.resolve(pick(store.sync, keys)) },
   },
 });
 
-// --- Mock sw-utils ---
+function pick(area: Record<string, unknown>, keys: string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) if (area[k] !== undefined) out[k] = area[k];
+  return out;
+}
+
 vi.mock('../../src/background/sw-utils.js', () => ({
   safePostMessage: vi.fn(),
 }));
 
-import { callPodcast } from '../../src/background/sw-podcast.js';
+import { callPodcast, PODCAST_SSE_URL, PODCAST_IDLE_TIMEOUT_MS } from '../../src/background/sw-podcast.js';
 import { safePostMessage } from '../../src/background/sw-utils.js';
 
 // --- Test helpers ---
-
 function createMockPort() {
+  const disconnectListeners = new Set<() => void>();
   return {
     postMessage: vi.fn(),
     onDisconnect: {
-      addListener: vi.fn(),
+      addListener: vi.fn((fn: () => void) => disconnectListeners.add(fn)),
       removeListener: vi.fn(),
+    },
+    _simulateDisconnect() {
+      disconnectListeners.forEach(fn => fn());
     },
   };
 }
 
-/** Build an SSE response body for the podcast proxy format */
-function createSSEBody(
-  events: { event: string; data: Record<string, unknown> }[],
-): ReadableStream<Uint8Array> {
-  const text = events
-    .map(e => `event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`)
-    .join('');
-  const encoder = new TextEncoder();
-  const bytes = encoder.encode(text);
+type MockPort = ReturnType<typeof createMockPort>;
+const posted = (port: MockPort): Array<Record<string, unknown>> =>
+  safePostMessage.mock.calls.filter(c => c[0] === port).map(c => c[1] as Record<string, unknown>);
+
+type SseEntry = { event: string; data: Record<string, unknown> | string };
+const enc = new TextEncoder();
+
+/** An SSE response body, split into small chunks so event reassembly is exercised. */
+function createSSEBody(events: SseEntry[], chunkSize = 100): ReadableStream<Uint8Array> {
+  const text = events.map(e => `event: ${e.event}\ndata: ${typeof e.data === 'string' ? e.data : JSON.stringify(e.data)}\n\n`).join('');
+  const bytes = enc.encode(text);
   return new ReadableStream({
     start(controller) {
-      for (let i = 0; i < bytes.length; i += 100) {
-        controller.enqueue(bytes.slice(i, i + 100));
-      }
+      for (let i = 0; i < bytes.length; i += chunkSize) controller.enqueue(bytes.slice(i, i + chunkSize));
       controller.close();
     },
   });
 }
 
-const sampleNlpTexts = [{ speaker: 'A', text: 'Hello' }];
-const sampleAudioConfig = { format: 'mp3', sample_rate: 24000, speech_rate: 1 };
-
-describe('background/sw-podcast', () => {
-  let port: ReturnType<typeof createMockPort>;
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    port = createMockPort();
-    store.sync = {
-      ttsAppId: 'pod-app-id',
-      ttsAccessKey: 'pod-access-key',
-      podcastResourceId: 'volc.service_type.10050',
-    };
+/** A body that sends `events` and then stays open until `signal` aborts. */
+function createHangingBody(events: SseEntry[], signal: AbortSignal): ReadableStream<Uint8Array> {
+  const bytes = enc.encode(events.map(e => `event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`).join(''));
+  return new ReadableStream({
+    start(controller) {
+      controller.enqueue(bytes);
+      signal.addEventListener('abort', () => controller.error(new DOMException('Aborted', 'AbortError')), { once: true });
+    },
   });
+}
 
-  describe('config validation', () => {
-    it('sends error when ttsAppId is missing', async () => {
-      delete (store.sync as Record<string, unknown>).ttsAppId;
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'error',
-        errorKey: 'podcast.noTtsConfig',
-      });
-    });
+const A = 'zh_male_dayixiansheng_v2_saturn_bigtts';
+const B = 'zh_female_mizaitongxue_v2_saturn_bigtts';
+const sampleNlpTexts = [{ speaker: A, text: '你好，欢迎来到测试播客。' }, { speaker: B, text: '今天我们测试新的流式接口。' }];
+const sampleAudioConfig = { format: 'mp3', sample_rate: 24000, speech_rate: 0 };
 
-    it('sends error when ttsAccessKey is missing', async () => {
-      delete (store.sync as Record<string, unknown>).ttsAccessKey;
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'error',
-        errorKey: 'podcast.noTtsConfig',
-      });
-    });
-  });
+/** A real stream, in the order the endpoint sent it on 2026-12-04 (ids shortened). */
+const HAPPY: SseEntry[] = [
+  { event: '150', data: { code: 0 } },
+  { event: '360', data: { code: 0, payload: { round_id: 0, round_type: '', speaker: A, text: '你好，欢迎来到测试播客。' } } },
+  { event: '361', data: { code: 0, session_id: 's1', data: btoa('audio-1') } },
+  { event: '361', data: { code: 0, session_id: 's1', data: btoa('audio-2') } },
+  { event: '362', data: { code: 0, payload: { audio_duration: 1.949, end_time: 1.949, start_time: 0 } } },
+  { event: '154', data: { code: 20000000, payload: { usage: { input_text_tokens: 0, output_audio_tokens: 48, total_tokens: 48 } } } },
+  { event: '360', data: { code: 0, payload: { round_id: 1, round_type: '', speaker: B, text: '今天我们测试新的流式接口。' } } },
+  { event: '361', data: { code: 0, session_id: 's1', data: btoa('audio-3') } },
+  { event: '362', data: { code: 0, payload: { audio_duration: 2.029, end_time: 3.978, start_time: 1.949 } } },
+  { event: '363', data: { code: 0 } },
+  { event: '152', data: { code: 20000000, message: 'ok', session_id: 's1' } },
+];
 
-  describe('fetch and SSE relay', () => {
-    it('sends fetch to 127.0.0.1:3456/podcast with correct body', async () => {
-      const body = createSSEBody([{ event: 'done', data: {} }]);
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        body,
-      } as Response);
+const okResponse = (events: SseEntry[], chunkSize?: number) => ({ ok: true, status: 200, body: createSSEBody(events, chunkSize) }) as unknown as Response;
+const lastInit = (): RequestInit => (fetch as ReturnType<typeof vi.fn>).mock.calls.at(-1)![1] as RequestInit;
+const lastBody = (): Record<string, unknown> => JSON.parse(lastInit().body as string);
 
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
+let consoleError: ReturnType<typeof vi.spyOn>;
 
-      expect(fetch).toHaveBeenCalledWith(
-        'http://127.0.0.1:3456/podcast',
-        expect.objectContaining({ method: 'POST' }),
-      );
+beforeEach(() => {
+  vi.clearAllMocks();
+  store.sync = {};
+  store.local = { speechApiKey: 'speech-key' };
+  consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+});
 
-      const fetchCall = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit;
-      const parsed = JSON.parse(fetchCall.body as string);
-      expect(parsed.appId).toBe('pod-app-id');
-      expect(parsed.accessKey).toBe('pod-access-key');
-      expect(parsed.nlpTexts).toEqual(sampleNlpTexts);
-      expect(parsed.audioConfig).toEqual(sampleAudioConfig);
-      // connectId should be a UUID-like string
-      expect(parsed.connectId).toEqual(expect.any(String));
-      expect(parsed.connectId.length).toBeGreaterThan(10);
-    });
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
-    it('uses default resourceId when not configured', async () => {
-      delete (store.sync as Record<string, unknown>).podcastResourceId;
-
-      const body = createSSEBody([{ event: 'done', data: {} }]);
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        body,
-      } as Response);
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      const fetchCall = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit;
-      const parsed = JSON.parse(fetchCall.body as string);
-      expect(parsed.resourceId).toBe('volc.service_type.10050');
-    });
-
-    it('relays audio_chunk events', async () => {
-      const body = createSSEBody([
-        { event: 'audio_chunk', data: { data: 'base64-audio-1' } },
-        { event: 'audio_chunk', data: { data: 'base64-audio-2' } },
-        { event: 'done', data: {} },
-      ]);
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        body,
-      } as Response);
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'audio_chunk',
-        data: 'base64-audio-1',
-      });
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'audio_chunk',
-        data: 'base64-audio-2',
-      });
-    });
-
-    it('relays round_start events with idx and speaker', async () => {
-      const body = createSSEBody([
-        { event: 'round_start', data: { idx: 0, speaker: 'A' } },
-        { event: 'round_start', data: { idx: 1, speaker: 'B' } },
-        { event: 'done', data: {} },
-      ]);
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        body,
-      } as Response);
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'round_start',
-        idx: 0,
-        speaker: 'A',
-      });
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'round_start',
-        idx: 1,
-        speaker: 'B',
-      });
-    });
-
-    it('relays round_end events with timing data', async () => {
-      const body = createSSEBody([
-        {
-          event: 'round_end',
-          data: { audioDuration: 5.2, startTime: 0, endTime: 5.2 },
-        },
-        { event: 'done', data: {} },
-      ]);
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        body,
-      } as Response);
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'round_end',
-        audioDuration: 5.2,
-        startTime: 0,
-        endTime: 5.2,
-      });
-    });
-
-    it('relays done event', async () => {
-      const body = createSSEBody([{ event: 'done', data: {} }]);
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        body,
-      } as Response);
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      expect(safePostMessage).toHaveBeenCalledWith(port, { type: 'done' });
-    });
-
-    it('relays error event from proxy', async () => {
-      const body = createSSEBody([
-        { event: 'error', data: { error: 'proxy internal error' } },
-      ]);
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: true,
-        body,
-      } as Response);
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'error',
-        error: 'proxy internal error',
-      });
-    });
-  });
-
-  describe('error handling', () => {
-    it('throws on non-OK HTTP response', async () => {
-      vi.spyOn(globalThis, 'fetch').mockResolvedValue({
-        ok: false,
-        status: 500,
-        text: () => Promise.resolve('Internal Server Error'),
-      } as Response);
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'error',
-        error: expect.stringContaining('500'),
-      });
-    });
-
-    it('gives helpful message when proxy is not reachable (Failed to fetch)', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValue(
-        new Error('Failed to fetch'),
-      );
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'error',
-        error: expect.stringContaining('proxy not reachable'),
-      });
-    });
-
-    it('passes through generic fetch errors', async () => {
-      vi.spyOn(globalThis, 'fetch').mockRejectedValue(
-        new Error('Connection reset'),
-      );
-
-      await callPodcast(sampleNlpTexts, sampleAudioConfig, port);
-
-      expect(safePostMessage).toHaveBeenCalledWith(port, {
-        type: 'error',
-        error: 'Connection reset',
-      });
-    });
+describe('background/sw-podcast — configuration', () => {
+  it('sends error podcast.noTtsConfig when the speech API Key is missing and never calls the API', async () => {
+    store.local = {};
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockClear();
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port)).toEqual([{ type: 'error', errorKey: 'podcast.noTtsConfig' }]);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
 
-describe('background/sw-podcast — direct mode (F13)', () => {
-  it('uses the direct socket when podcastDirect is on, without touching the proxy', async () => {
-    vi.resetModules();
-    const runDirectPodcast = vi.fn(async () => ({ audioChunks: 3 }));
-    vi.doMock('../../src/background/podcast-direct.js', () => ({ runDirectPodcast }));
-    (globalThis.chrome as unknown as Record<string, unknown>).declarativeNetRequest = { updateSessionRules: vi.fn() };
-    store.sync = { ttsAppId: 'a', ttsAccessKey: 'k', podcastDirect: true };
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockClear();
-    const { callPodcast: call } = await import('../../src/background/sw-podcast.js');
+describe('background/sw-podcast — the request', () => {
+  it('POSTs the script to the SSE endpoint with the speech key and the default resource id', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY));
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, createMockPort() as unknown as chrome.runtime.Port);
 
-    await call(sampleNlpTexts, sampleAudioConfig, createMockPort() as unknown as chrome.runtime.Port);
-
-    expect(runDirectPodcast).toHaveBeenCalledWith(expect.objectContaining({
-      creds: expect.objectContaining({ appId: 'a', accessKey: 'k', resourceId: 'volc.service_type.10050' }),
+    expect(fetchSpy).toHaveBeenCalledWith(PODCAST_SSE_URL, expect.objectContaining({
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        'x-api-key': 'speech-key',
+        'x-api-resource-id': 'volc.service_type.10050',
+      },
+      signal: expect.any(AbortSignal),
     }));
-    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(PODCAST_SSE_URL).toBe('https://openspeech.bytedance.com/api/v3/podcast/sse');
   });
 
-  it('falls back to the proxy when direct mode fails before any audio', async () => {
-    vi.resetModules();
-    vi.doMock('../../src/background/podcast-direct.js', () => ({
-      runDirectPodcast: vi.fn(async () => { throw Object.assign(new Error('401'), { audioChunks: 0 }); }),
-    }));
-    store.sync = { ttsAppId: 'a', ttsAccessKey: 'k', podcastDirect: true };
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, body: createSSEBody([{ event: 'done', data: {} }]) } as Response);
-    const { callPodcast: call } = await import('../../src/background/sw-podcast.js');
+  it('asks the API to synthesize the script as sent (action 3), not to summarize anything', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY));
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, createMockPort() as unknown as chrome.runtime.Port);
 
-    await call(sampleNlpTexts, sampleAudioConfig, createMockPort() as unknown as chrome.runtime.Port);
-    expect(fetchSpy).toHaveBeenCalledWith('http://127.0.0.1:3456/podcast', expect.anything());
+    expect(lastBody()).toEqual({
+      action: 3,
+      nlp_texts: sampleNlpTexts,
+      use_head_music: false,
+      use_tail_music: false,
+      speaker_info: { random_order: true },
+      audio_config: { format: 'mp3', sample_rate: 24000, speech_rate: 0 },
+    });
   });
 
-  it('reports the error instead of falling back once audio was sent', async () => {
-    vi.resetModules();
-    vi.doMock('../../src/background/podcast-direct.js', () => ({
-      runDirectPodcast: vi.fn(async () => { throw Object.assign(new Error('dropped'), { audioChunks: 2 }); }),
-    }));
-    store.sync = { ttsAppId: 'a', ttsAccessKey: 'k', podcastDirect: true };
-    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockClear();
-    const { callPodcast: call } = await import('../../src/background/sw-podcast.js');
-    const { safePostMessage: post } = await import('../../src/background/sw-utils.js');
+  it('fills in the audio defaults the panel left out', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY));
+    await callPodcast(sampleNlpTexts, {} as typeof sampleAudioConfig, createMockPort() as unknown as chrome.runtime.Port);
+    expect(lastBody().audio_config).toEqual({ format: 'mp3', sample_rate: 24000, speech_rate: 0 });
+  });
+
+  it('uses the stored resource id when one is set', async () => {
+    store.sync = { podcastResourceId: 'volc.service_type.custom' };
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY));
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, createMockPort() as unknown as chrome.runtime.Port);
+    expect((lastInit().headers as Record<string, string>)['x-api-resource-id']).toBe('volc.service_type.custom');
+  });
+});
+
+describe('background/sw-podcast — relaying the event stream', () => {
+  it('translates audio, round start / end and the finish into the port messages the panel consumes', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY));
     const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
 
-    await call(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
-    expect(fetchSpy).not.toHaveBeenCalled();
-    expect(post).toHaveBeenCalledWith(port, { type: 'error', error: 'dropped' });
+    expect(posted(port)).toEqual([
+      { type: 'round_start', idx: 0, speaker: A },
+      { type: 'audio_chunk', data: btoa('audio-1') },
+      { type: 'audio_chunk', data: btoa('audio-2') },
+      { type: 'round_end', audioDuration: 1.949, startTime: 0, endTime: 1.949 },
+      { type: 'round_start', idx: 1, speaker: B },
+      { type: 'audio_chunk', data: btoa('audio-3') },
+      { type: 'round_end', audioDuration: 2.029, startTime: 1.949, endTime: 3.978 },
+      { type: 'done' },
+    ]);
+  });
+
+  it('reassembles events split at any byte boundary', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY, 7));
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port).at(-1)).toEqual({ type: 'done' });
+    expect(posted(port).filter(m => m.type === 'audio_chunk')).toHaveLength(3);
+  });
+
+  it('nothing is posted after the session finished', async () => {
+    const trailing: SseEntry[] = [...HAPPY, { event: '361', data: { code: 0, data: btoa('late') } }];
+    const reader = createSSEBody(trailing).getReader();
+    const cancel = vi.fn(() => reader.cancel());
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({
+      ok: true, status: 200, body: { getReader: () => ({ read: () => reader.read(), cancel }) },
+    } as unknown as Response);
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port).at(-1)).toEqual({ type: 'done' });
+    expect(cancel).toHaveBeenCalled(); // the connection is released instead of drained
+  });
+});
+
+describe('background/sw-podcast — failures', () => {
+  // The endpoint answers a bad key — and, verbatim, a bad resource id — with
+  // HTTP 200 and this event (captured live 2026-12-04).
+  const badKey: SseEntry[] = [{ event: '153', data: { reqid: 'r1', code: 45000010, message: 'Invalid X-Api-Key' } }];
+
+  it('a bad key arrives in-stream with HTTP 200: the status line is not trusted, the event is', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(badKey));
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+
+    expect(posted(port)).toEqual([{
+      type: 'error',
+      error: '45000010: Invalid X-Api-Key (reqid r1)',
+      errorKey: 'podcast.authFailed', // the panel shows this one localized: it names the fix
+    }]);
+  });
+
+  it('a failed session with another code shows the API message, without a localized key', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse([{ event: '153', data: { code: 45000001, message: 'bad params' } }]));
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port)).toEqual([{ type: 'error', error: '45000001: bad params', errorKey: undefined }]);
+  });
+
+  it('a canceled session is an error too, and never a done', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse([{ event: '151', data: { code: 45000000, message: 'canceled' } }]));
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port).map(m => m.type)).toEqual(['error']);
+  });
+
+  it('a session-finished event that is not a success code is an error', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse([{ event: '152', data: { code: 55000000, message: 'server error' } }]));
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port)).toEqual([{ type: 'error', error: '55000000: server error' }]);
+  });
+
+  it('a non-200 response is an error naming the status and the body', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 503, text: () => Promise.resolve('maintenance') } as unknown as Response);
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port)).toEqual([{ type: 'error', error: 'Podcast API HTTP 503: maintenance' }]);
+    expect(consoleError).toHaveBeenCalled();
+  });
+
+  it('a network failure is reported as what it is', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port)).toEqual([{ type: 'error', error: 'Failed to fetch' }]);
+  });
+
+  it('a stream that ends before the session finished is an error, not a silent stop', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY.slice(0, 4))); // cut after the first round's audio
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+
+    const messages = posted(port);
+    expect(messages.at(-1)).toEqual({ type: 'error', error: 'Podcast stream ended before it finished' });
+    expect(messages.some(m => m.type === 'done')).toBe(false);
+    // what did arrive was relayed first
+    expect(messages.slice(0, 3).map(m => m.type)).toEqual(['round_start', 'audio_chunk', 'audio_chunk']);
+  });
+
+  it('a stream that goes silent is given up on after the idle timeout', async () => {
+    vi.useFakeTimers();
+    const first: SseEntry[] = [{ event: '361', data: { code: 0, data: btoa('audio-1') } }];
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, status: 200, body: createHangingBody(first, new AbortController().signal) } as unknown as Response);
+    const port = createMockPort();
+    const run = callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    await vi.advanceTimersByTimeAsync(10); // request sent, first chunk relayed
+
+    await vi.advanceTimersByTimeAsync(PODCAST_IDLE_TIMEOUT_MS / 2);
+    await vi.advanceTimersByTimeAsync(PODCAST_IDLE_TIMEOUT_MS / 2);
+    await vi.advanceTimersByTimeAsync(PODCAST_IDLE_TIMEOUT_MS / 2);
+
+    await run;
+    expect(posted(port).at(-1)).toEqual({ type: 'error', error: 'Podcast API went silent for 120s' });
+    expect(posted(port)[0]).toEqual({ type: 'audio_chunk', data: btoa('audio-1') });
+  });
+});
+
+describe('background/sw-podcast — the panel goes away', () => {
+  it('a port disconnect aborts the request and nothing more is posted', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation((_url, init) => {
+      const signal = (init as RequestInit).signal as AbortSignal;
+      return Promise.resolve({ ok: true, status: 200, body: createHangingBody(HAPPY.slice(1, 4), signal) } as unknown as Response);
+    });
+    const port = createMockPort();
+    const run = callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    await vi.waitFor(() => expect(posted(port)).toHaveLength(3)); // round started, two audio chunks
+
+    port._simulateDisconnect(); // the user cancelled / closed the panel
+    expect((lastInit().signal as AbortSignal).aborted).toBe(true);
+    await run; // returns quietly
+
+    expect(posted(port)).toHaveLength(3); // no `done`, no error — nobody is listening
+    expect(consoleError).not.toHaveBeenCalled();
+  });
+
+  it('a missing-key report is posted without touching the network', async () => {
+    store.local = {};
+    const port = createMockPort();
+    await callPodcast([], sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port)).toEqual([{ type: 'error', errorKey: 'podcast.noTtsConfig' }]);
   });
 });

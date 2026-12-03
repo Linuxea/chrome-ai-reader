@@ -34,16 +34,13 @@ export const BACKUP_FIELDS: readonly string[] = [
   'apiBase',
   'modelName',
   'systemPrompt',
-  'ttsApiKey',
+  'speechApiKey',
   'ttsVoice',
-  'ttsAppId',
-  'ttsAccessKey',
   'podcastResourceId',
   'suggestQuestions',
   'ttsAutoPlay',
   'citations',
   'webSearch',
-  'podcastDirect',
   'themeName',
   'language',
   'composerTools',
@@ -54,7 +51,6 @@ const CHECKBOX_FIELDS: readonly string[] = [
   'ttsAutoPlay',
   'citations',
   'webSearch',
-  'podcastDirect',
 ];
 
 /** Checkbox defaults for keys a backup lacks (legacy defaultChecked). */
@@ -63,7 +59,6 @@ export const CHECKBOX_DEFAULTS: Record<string, boolean> = {
   ttsAutoPlay: false,
   citations: true,
   webSearch: true,
-  podcastDirect: false,
 };
 
 /** Build the export payload from stored values + quick commands. */

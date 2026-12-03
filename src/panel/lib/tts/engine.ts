@@ -256,7 +256,7 @@ function concatBytes(pieces: ArrayBuffer[]): ArrayBuffer {
 /** Stored synthesis settings with defaults for what is unset (empty key = not configured). */
 export function ttsConfigFromSettings(s: Partial<Settings>): TtsConfig {
   return {
-    apiKey: s.ttsApiKey || '',
+    apiKey: s.speechApiKey || '',
     voiceId: s.ttsVoice || DEFAULT_TTS_VOICE,
     modelId: TTS_MODEL_ID,
     // The API recommends an explicit language_code. Answers follow the UI
@@ -267,7 +267,7 @@ export function ttsConfigFromSettings(s: Partial<Settings>): TtsConfig {
 
 /** The synthesis settings of one playback — defaults when settings cannot be read. */
 export function getTtsConfig(): Promise<TtsConfig> {
-  return readSettings(['ttsApiKey', 'ttsVoice', 'language'])
+  return readSettings(['speechApiKey', 'ttsVoice', 'language'])
     .then(ttsConfigFromSettings)
     .catch(() => ttsConfigFromSettings({}));
 }

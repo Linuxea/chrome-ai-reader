@@ -23,17 +23,10 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            proxy/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install
         run: npm ci
-
-      # tests/proxy imports proxy/server.js, which needs `ws`
-      - name: Install proxy deps
-        run: npm ci
-        working-directory: proxy
 
       - name: Type check
         run: npx tsc --noEmit

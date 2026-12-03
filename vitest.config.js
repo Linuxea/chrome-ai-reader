@@ -19,7 +19,7 @@ export default defineConfig({
       // 源码已迁移至 TypeScript，必须同时包含 .js 和 .ts。
       // 注意 .tsx（React 组件）不在此模式内——与 panel 一致，组件逻辑
       // 由 stores/lib 的 .ts 测试间接覆盖。
-      include: ['src/**/*.{js,ts}', 'proxy/**/*.js'],
+      include: ['src/**/*.{js,ts}'],
       exclude: [
         // 纯类型定义文件，无运行时代码
         'src/shared/types.ts',

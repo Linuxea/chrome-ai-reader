@@ -26,7 +26,7 @@ vi.mock('../../src/panel/lib/tts/transport.js', async (importOriginal) => {
 // Settings reads: a configured key, nothing else set.
 globalThis.chrome = {
   storage: {
-    local: { get: vi.fn(async () => ({ ttsApiKey: 'test-key' })) },
+    local: { get: vi.fn(async () => ({ speechApiKey: 'test-key' })) },
     sync: { get: vi.fn(async () => ({})) },
   },
 };

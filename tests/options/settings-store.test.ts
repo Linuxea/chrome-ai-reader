@@ -43,7 +43,6 @@ describe('settings-store load()', () => {
     expect(s.citations).toBe(true);
     expect(s.suggestQuestions).toBe(true);
     expect(s.ttsAutoPlay).toBe(false);
-    expect(s.podcastDirect).toBe(false);
     expect(s.provider).toBe('openai');
     expect(s.composerTools).toEqual([...COMPOSER_TOOL_IDS]); // absent → all shown
     expect(s.lang).toBe('zh');

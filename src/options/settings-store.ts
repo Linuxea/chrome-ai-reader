@@ -36,7 +36,6 @@ export type ToggleKey =
   | 'citations'
   | 'webSearch'
   | 'ttsAutoPlay'
-  | 'podcastDirect'
   | 'suggestQuestions';
 
 export interface OptionsStatus {
@@ -56,13 +55,10 @@ export interface SettingsStore {
   systemPrompt: string;
   citations: boolean;
   webSearch: boolean;
-  ttsApiKey: string;
+  speechApiKey: string;
   ttsVoice: string;
   ttsAutoPlay: boolean;
-  ttsAppId: string;
-  ttsAccessKey: string;
   podcastResourceId: string;
-  podcastDirect: boolean;
   suggestQuestions: boolean;
   composerTools: ComposerToolId[];
   themeName: string;
@@ -125,13 +121,10 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
   systemPrompt: '',
   citations: true,
   webSearch: true,
-  ttsApiKey: '',
+  speechApiKey: '',
   ttsVoice: '',
   ttsAutoPlay: false,
-  ttsAppId: '',
-  ttsAccessKey: '',
   podcastResourceId: '',
-  podcastDirect: false,
   suggestQuestions: true,
   composerTools: [...COMPOSER_TOOL_IDS],
   themeName: 'sujian',
@@ -149,7 +142,6 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
       'citations',
       'webSearch',
       'ttsAutoPlay',
-      'podcastDirect',
       'suggestQuestions',
       'composerTools',
       'themeName',
@@ -175,15 +167,12 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
       apiBase: text('apiBase'),
       modelName: text('modelName'),
       systemPrompt: text('systemPrompt'),
-      ttsApiKey: text('ttsApiKey'),
+      speechApiKey: text('speechApiKey'),
       ttsVoice: text('ttsVoice'),
-      ttsAppId: text('ttsAppId'),
-      ttsAccessKey: text('ttsAccessKey'),
       podcastResourceId: text('podcastResourceId'),
       citations: bool('citations', true),
       webSearch: bool('webSearch', true),
       ttsAutoPlay: bool('ttsAutoPlay', false),
-      podcastDirect: bool('podcastDirect', false),
       suggestQuestions: bool('suggestQuestions', true),
       composerTools: tools,
       themeName: typeof data.themeName === 'string' ? data.themeName : 'sujian',

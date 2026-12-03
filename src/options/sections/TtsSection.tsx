@@ -16,7 +16,7 @@ import { ToggleRow } from '../components/ToggleRow';
 
 export function TtsSection() {
   useSettingsStore(s => s.lang);
-  const ttsApiKey = useSettingsStore(s => s.ttsApiKey);
+  const speechApiKey = useSettingsStore(s => s.speechApiKey);
   const ttsVoice = useSettingsStore(s => s.ttsVoice);
   const ttsAutoPlay = useSettingsStore(s => s.ttsAutoPlay);
   const setText = useSettingsStore(s => s.setText);
@@ -55,13 +55,13 @@ export function TtsSection() {
     <SectionCard title={t('settings.tts')}>
       <TextField
         label={t('settings.tts.apiKey')}
-        value={ttsApiKey}
-        onChange={v => setText('ttsApiKey', v)}
-        onBlur={() => blurText('ttsApiKey')}
+        value={speechApiKey}
+        onChange={v => setText('speechApiKey', v)}
+        onBlur={() => blurText('speechApiKey')}
         placeholder={t('settings.tts.apiKey.ph')}
         hint={t('settings.tts.apiKey.hint')}
         password
-        savedKey="ttsApiKey"
+        savedKey="speechApiKey"
       />
       <TextField
         label={t('settings.tts.voice')}

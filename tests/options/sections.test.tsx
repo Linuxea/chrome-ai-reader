@@ -78,18 +78,18 @@ describe('AppearanceSection', () => {
 
 describe('TtsSection', () => {
   it('persists the API Key on blur (empty → remove), as a secret in local storage', async () => {
-    store.local.ttsApiKey = 'old-key';
+    store.local.speechApiKey = 'old-key';
     render(<TtsSection />);
 
     const apiKey = screen.getByLabelText(t('settings.tts.apiKey'), { exact: false });
     fireEvent.change(apiKey, { target: { value: 'key-1' } });
     fireEvent.blur(apiKey);
-    await waitFor(() => expect(store.local.ttsApiKey).toBe('key-1'));
-    expect(store.sync.ttsApiKey).toBeUndefined();
+    await waitFor(() => expect(store.local.speechApiKey).toBe('key-1'));
+    expect(store.sync.speechApiKey).toBeUndefined();
 
     fireEvent.change(apiKey, { target: { value: '' } });
     fireEvent.blur(apiKey);
-    await waitFor(() => expect(store.local.ttsApiKey).toBeUndefined());
+    await waitFor(() => expect(store.local.speechApiKey).toBeUndefined());
   });
 
   it('persists the voice id, and shows the default voice as the placeholder', async () => {
@@ -101,28 +101,12 @@ describe('TtsSection', () => {
     fireEvent.blur(voice);
     await waitFor(() => expect(store.sync.ttsVoice).toBe('my_voice'));
   });
-});
-
-describe('PodcastSection', () => {
-  it("keeps the podcast's old-console credentials apart from the TTS API Key", async () => {
-    render(<PodcastSection />);
-
-    const appId = screen.getByLabelText(t('settings.podcast.appId'), { exact: false });
-    fireEvent.change(appId, { target: { value: 'app-1' } });
-    fireEvent.blur(appId);
-    await waitFor(() => expect(store.sync.ttsAppId).toBe('app-1'));
-
-    const accessKey = screen.getByLabelText(t('settings.podcast.accessKey'), { exact: false });
-    fireEvent.change(accessKey, { target: { value: 'token-1' } });
-    fireEvent.blur(accessKey);
-    await waitFor(() => expect(store.local.ttsAccessKey).toBe('token-1'));
-  });
 
   it('toggles write immediately', async () => {
-    render(<PodcastSection />);
-    const row = screen.getByText(t('settings.podcast.direct')).closest('.toggle-row')!;
+    render(<TtsSection />);
+    const row = screen.getByText(t('settings.tts.autoPlay')).closest('.toggle-row')!;
     fireEvent.click(row.querySelector('input[type="checkbox"]')!);
-    await waitFor(() => expect(store.sync.podcastDirect).toBe(true));
+    await waitFor(() => expect(store.sync.ttsAutoPlay).toBe(true));
   });
 
   it('shows the cache size and clears the cache', async () => {
@@ -136,6 +120,22 @@ describe('PodcastSection', () => {
       expect(useSettingsStore.getState().status?.type).toBe('success'),
     );
     expect(clearTtsCacheMock).toHaveBeenCalled();
+  });
+});
+
+describe('PodcastSection', () => {
+  it('has only the resource id: the podcast shares the speech API Key and needs no proxy settings', async () => {
+    render(<PodcastSection />);
+
+    const resourceId = screen.getByLabelText(t('settings.podcast.resourceId'), { exact: false });
+    fireEvent.change(resourceId, { target: { value: 'volc.service_type.custom' } });
+    fireEvent.blur(resourceId);
+    await waitFor(() => expect(store.sync.podcastResourceId).toBe('volc.service_type.custom'));
+
+    // nothing else to configure: no credentials of its own, no direct-mode switch
+    expect(document.querySelectorAll('input')).toHaveLength(1);
+    expect(screen.queryByText(/App ID/)).toBeNull();
+    expect(screen.queryByText(/Access Token/)).toBeNull();
   });
 });
 

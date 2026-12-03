@@ -8,7 +8,7 @@
  * the cooldown, no declarativeNetRequest, HTTP error events).
  *
  * The socket is a scripted fake speaking the API's JSON text frames; nothing
- * touches the network. Pattern follows the podcast-direct tests.
+ * touches the network.
  */
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 

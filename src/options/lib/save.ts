@@ -20,10 +20,13 @@ import {
 /**
  * Retired with their features (vision / GLM-OCR / fast-model split / the
  * F11 agent tool loop) — no longer part of the Settings interface, removed
- * by raw key. `fastModelName`, `agentMode`, `ttsResourceId` and `ttsSpeaker`
- * are also removed by the SW at startup (cleanupRemovedSettings); sweeping
- * here is idempotent either way. The two TTS keys went with the 2.0 pipeline:
- * 3.0 takes neither, and a stored 2.0 speaker id would be rejected.
+ * by raw key. `fastModelName`, `agentMode`, `ttsResourceId`, `ttsSpeaker`,
+ * `ttsAppId`, `ttsAccessKey` and `podcastDirect` are also removed by the SW
+ * at startup (cleanupRemovedSettings); sweeping here is idempotent either
+ * way. The two TTS keys went with the 2.0 pipeline: 3.0 takes neither, and a
+ * stored 2.0 speaker id would be rejected. The old console's App ID / Access
+ * Token and the F13 direct-mode switch went with the local podcast proxy:
+ * everything speech-related now authenticates with the one `speechApiKey`.
  */
 export const RETIRED_SAVE_KEYS: readonly string[] = [
   'visionEnabled',
@@ -32,6 +35,9 @@ export const RETIRED_SAVE_KEYS: readonly string[] = [
   'agentMode',
   'ttsResourceId',
   'ttsSpeaker',
+  'ttsAppId',
+  'ttsAccessKey',
+  'podcastDirect',
 ];
 
 /** One-time cleanup for retired settings, run at options load. */
@@ -64,10 +70,8 @@ export const TEXT_FIELD_KEYS = [
   'apiBase',
   'modelName',
   'systemPrompt',
-  'ttsApiKey',
+  'speechApiKey',
   'ttsVoice',
-  'ttsAppId',
-  'ttsAccessKey',
   'podcastResourceId',
 ] as const satisfies readonly SettingKey[];
 

@@ -34,7 +34,7 @@ export default [
     },
   },
   {
-    files: ['proxy/**/*.js', 'scripts/**/*.js', '*.config.js', 'build-extension.js'],
+    files: ['scripts/**/*.js', '*.config.js', 'build-extension.js'],
     languageOptions: {
       globals: {
         ...globals.node,
@@ -42,6 +42,6 @@ export default [
     },
   },
   {
-    ignores: ['dist/', 'node_modules/', 'proxy/node_modules/', '**/*.min.js'],
+    ignores: ['dist/', 'node_modules/', '**/*.min.js'],
   },
 ];

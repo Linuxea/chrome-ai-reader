@@ -40,19 +40,19 @@ export interface Settings {
    * four one-click utilities stay reachable, the bar just gets calmer).
    */
   composerTools: ComposerToolId[];
-  // Speech synthesis (豆包语音合成大模型 3.0, new speech console)
-  /** API Key sent as `X-Api-Key` — a secret. */
-  ttsApiKey: string;
-  /** 3.0 voice id; empty = `DEFAULT_TTS_VOICE` (shared/tts-params). */
+  // Speech (the Volcengine speech console's NEW authentication — one key for everything)
+  /**
+   * The speech console's API Key (`X-Api-Key`) — a secret. Read-aloud (豆包语音合成 3.0)
+   * and the podcast (豆包语音播客) both authenticate with it.
+   */
+  speechApiKey: string;
+  /** 3.0 voice id for read-aloud; empty = `DEFAULT_TTS_VOICE` (shared/tts-params). */
   ttsVoice: string;
   ttsAutoPlay: boolean;
   /** TTS playback rate (one of TTS_SPEED_STEPS), persisted across sessions. */
   ttsSpeed: number;
-  // Podcast — still authenticated the old-console way (App ID + Access Token)
-  ttsAppId: string;
-  ttsAccessKey: string;
+  /** Podcast resource id; empty = `volc.service_type.10050` (background/sw-podcast.ts). */
   podcastResourceId: string;
-  podcastDirect: boolean;
 }
 
 /** The composer's attachment tools, in toolbar order. */
@@ -63,7 +63,7 @@ export const COMPOSER_TOOL_IDS: readonly ComposerToolId[] = ['capture', 'capture
 export type SettingKey = keyof Settings;
 
 /** Keys stored in chrome.storage.local and never exported unless asked. */
-export const SECRET_KEYS: readonly SettingKey[] = ['apiKey', 'ttsAccessKey', 'ttsApiKey'];
+export const SECRET_KEYS: readonly SettingKey[] = ['apiKey', 'speechApiKey'];
 
 export const DEFAULT_API_BASE = 'https://api.deepseek.com';
 export const DEFAULT_ANTHROPIC_API_BASE = 'https://api.anthropic.com';
@@ -79,7 +79,6 @@ export const SETTING_DEFAULTS: Partial<Settings> = {
   ttsAutoPlay: false,
   ttsSpeed: 1,
   podcastResourceId: 'volc.service_type.10050',
-  podcastDirect: false,
 };
 
 export const isSecret = (key: string): boolean => (SECRET_KEYS as readonly string[]).includes(key);
@@ -157,14 +156,19 @@ export async function removeSettings(keys: readonly string[]): Promise<void> {
  * main model), and `agentMode` (the F11 agent tool loop was removed,
  * 2026-11). `ttsResourceId` / `ttsSpeaker` went with the TTS 2.0 pipeline:
  * 3.0 takes neither (the model is `TTS_MODEL_ID`, the voice is `ttsVoice`),
- * and a stored 2.0 speaker id would be rejected by the 3.0 endpoints. Cleared
- * from both storage areas by the service worker at startup so nothing
- * lingers on users' machines.
+ * and a stored 2.0 speaker id would be rejected by the 3.0 endpoints.
+ * `ttsAppId` / `ttsAccessKey` (the old console's App ID + Access Token, which
+ * only the podcast still used) and `podcastDirect` (the F13 direct-mode
+ * switch) went when the podcast moved to the HTTP SSE endpoint: everything
+ * speech-related now authenticates with the one `speechApiKey`. Cleared from
+ * both storage areas by the service worker at startup so nothing lingers —
+ * `ttsAccessKey` was a secret, and a stale one must not sit in `local`.
  */
 const REMOVED_SETTING_KEYS = [
   'embeddingEnabled', 'embeddingApiKey', 'embeddingApiBase', 'embeddingModel',
   'embeddingThreshold', 'embeddingMaxPages', 'pageRecords', 'fastModelName',
   'agentMode', 'ttsResourceId', 'ttsSpeaker',
+  'ttsAppId', 'ttsAccessKey', 'podcastDirect',
 ];
 
 /** One-time cleanup for retired settings (idempotent; runs at SW startup). */

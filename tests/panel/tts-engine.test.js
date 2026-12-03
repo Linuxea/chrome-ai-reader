@@ -268,7 +268,7 @@ describe('ttsConfigFromSettings / getTtsConfig', () => {
     expect(ttsConfigFromSettings({})).toEqual({
       apiKey: '', voiceId: 'ICL_uranus_female_zh_wumeikeren_tob_v3', modelId: 'doubao-seed-tts-3.0', language: 'zh',
     });
-    expect(ttsConfigFromSettings({ ttsApiKey: 'k', ttsVoice: 'my_voice', language: 'en' })).toEqual({
+    expect(ttsConfigFromSettings({ speechApiKey: 'k', ttsVoice: 'my_voice', language: 'en' })).toEqual({
       apiKey: 'k', voiceId: 'my_voice', modelId: 'doubao-seed-tts-3.0', language: 'en',
     });
     expect(ttsConfigFromSettings({ language: 'fr' }).language).toBe('zh'); // only en is told apart from zh
@@ -283,7 +283,7 @@ describe('ttsConfigFromSettings / getTtsConfig', () => {
 
   it('getTtsConfig reads the key (a secret), the voice and the UI language', async () => {
     globalThis.chrome.storage = {
-      local: { get: () => Promise.resolve({ ttsApiKey: 'secret' }) },
+      local: { get: () => Promise.resolve({ speechApiKey: 'secret' }) },
       sync: { get: () => Promise.resolve({ ttsVoice: 'my_voice', language: 'en' }) },
     };
     expect(await getTtsConfig()).toEqual({ apiKey: 'secret', voiceId: 'my_voice', modelId: 'doubao-seed-tts-3.0', language: 'en' });
