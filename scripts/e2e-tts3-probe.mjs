@@ -21,7 +21,7 @@
  * seams. Needs Node >= 22.18 (it imports the constants from src/ as TypeScript).
  *
  * Node's built-in WebSocket cannot set request headers, so the socket probes
- * use the `ws` package from proxy/node_modules (`cd proxy && npm install`).
+ * use the `ws` dev dependency (`npm install` at the repo root).
  */
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -242,7 +242,7 @@ async function main() {
   }
   const { DEFAULT_TTS_VOICE, TTS_MODEL_ID, TTS_AUDIO_PARAMS } = await import('../src/shared/tts-params.ts');
   const args = process.argv.slice(2);
-  const arg = (name, fallback) => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] : fallback; };
+  const arg = (name, fallback) => { const i = args.indexOf(name); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : fallback; };
   const voice = arg('--voice', DEFAULT_TTS_VOICE);
   const idleSeconds = Number(arg('--idle', '0'));
   const initParams = {
@@ -270,7 +270,7 @@ async function main() {
     report(false, `HTTP: ${e.message}`);
   }
   try {
-    const WebSocket = createRequire(new URL('../proxy/package.json', import.meta.url))('ws');
+    const WebSocket = createRequire(import.meta.url)('ws');
     await socketProbes(WebSocket, ctx);
   } catch (e) {
     if (e.code === 'MODULE_NOT_FOUND') console.log('\n(socket probes skipped: `ws` not found — cd proxy && npm install)');

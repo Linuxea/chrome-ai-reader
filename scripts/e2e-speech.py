@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""TTS 3.0, end to end: the BUILT extension against the LIVE 豆包语音合成 3.0 API.
+"""Speech, end to end: the BUILT extension against the LIVE Volcengine speech API.
 
-Drives the real side-panel UI (opened as a tab), the real synthesis transport
-(the 3.0 WebSocket it opens from the page, authenticated by a
-declarativeNetRequest handshake rule), the segment cache and the real WebAudio
-player, and checks what the user sees plus what actually went over the wire:
+Two features share one speech API Key and this one harness.
+
+Read-aloud (豆包语音合成 3.0). Drives the real side-panel UI (opened as a tab),
+the real synthesis transport (the 3.0 WebSocket it opens from the page,
+authenticated by a declarativeNetRequest handshake rule), the segment cache
+and the real WebAudio player, and checks what the user sees plus what actually
+went over the wire:
 
     read-aloud button -> engine -> in-page transport -> X-Api-Key handshake rule
     -> 3.0 WebSocket (one socket, one batch per segment) -> chunks -> segment
@@ -16,20 +19,26 @@ accept anything — and Chrome refuses to inject it into a SERVICE WORKER's
 WebSocket, see panel/lib/tts/transport.ts), and whether the synthesized mp3
 really decodes and plays.
 
+The podcast (豆包语音播客). Drives the podcast-audio port the way the panel's
+controller does (the model call that writes the script is not what is under
+test) and checks that the WORKER's own `fetch` to the HTTP SSE endpoint
+relays audio, both hosts, round timings and `done` — with no local proxy and
+no WebSocket anywhere.
+
 Not part of `npm test` (it needs a browser, network and an API key; it
-synthesizes ~200 characters).
+synthesizes ~250 characters in total).
 
 Prerequisites
   - python3 with Playwright (`pip install playwright`); a Chrome for Testing
-    under ~/.cache/ms-playwright, or TTS_CHROME=<path to the chrome binary>
+    under ~/.cache/ms-playwright, or SPEECH_CHROME=<path to the chrome binary>
   - `npm run build` (dist/ is what gets loaded)
   - VOLC_API_KEY in the environment (never printed)
 
 Usage
-  python3 scripts/e2e-tts.py
-  TTS_E2E_OUT=<dir>   screenshots / evidence / downloaded audio / results.json
-                      (default /tmp/opencode/tts-e2e)
-  TTS_USE_PROXY=1     keep the environment's proxy (default: connect direct)
+  python3 scripts/e2e-speech.py
+  SPEECH_E2E_OUT=<dir>  screenshots / evidence / downloaded audio / results.json
+                       (default /tmp/opencode/speech-e2e)
+  SPEECH_USE_PROXY=1    keep the environment's proxy (default: connect direct)
 
 How it is set up
   - Chrome for Testing, new headless, dist/ loaded as an unpacked extension in
@@ -39,7 +48,8 @@ How it is set up
     leaves the machine.
   - Before the page's own scripts run, WebSocket / fetch / console are wrapped
     in it: every socket opened, every event sent or received and every fallback
-    is logged to chrome.storage.session.
+    is logged to chrome.storage.session. For the podcast phases the worker's
+    `fetch` / console are wrapped the same way.
 """
 import base64
 import glob
@@ -54,8 +64,8 @@ import traceback
 from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DIST = os.environ.get('TTS_DIST') or os.path.join(ROOT, 'dist')
-OUT = os.environ.get('TTS_E2E_OUT') or '/tmp/opencode/tts-e2e'
+DIST = os.environ.get('SPEECH_DIST') or os.path.join(ROOT, 'dist')
+OUT = os.environ.get('SPEECH_E2E_OUT') or '/tmp/opencode/speech-e2e'
 PROFILE = os.path.join(OUT, 'profile')
 KEY = os.environ.get('VOLC_API_KEY')
 if not KEY:
@@ -73,8 +83,8 @@ def check(name, ok, detail=''):
 
 
 def find_chrome():
-    if os.environ.get('TTS_CHROME'):
-        return os.environ['TTS_CHROME']
+    if os.environ.get('SPEECH_CHROME'):
+        return os.environ['SPEECH_CHROME']
     found = glob.glob(os.path.expanduser('~/.cache/ms-playwright/chromium-*/chrome-linux64/chrome'))
     return sorted(found, key=lambda p: [int(x) for x in re.findall(r'chromium-(\d+)', p) or [0]])[-1] if found else None
 
@@ -82,7 +92,7 @@ def find_chrome():
 def launch(p):
     args = [f'--disable-extensions-except={DIST}', f'--load-extension={DIST}', '--no-sandbox', '--disable-dev-shm-usage',
             '--autoplay-policy=no-user-gesture-required']
-    if not os.environ.get('TTS_USE_PROXY'):
+    if not os.environ.get('SPEECH_USE_PROXY'):
         args.append('--no-proxy-server')
     try:
         return p.chromium.launch_persistent_context(PROFILE, headless=True, channel='chromium', args=args), 'channel=chromium'
@@ -90,7 +100,7 @@ def launch(p):
         print('channel=chromium unavailable:', str(e)[:160])
     chrome = find_chrome()
     if not chrome or not os.path.exists(chrome):
-        raise SystemExit('no Chromium found: set TTS_CHROME or install a Chrome for Testing')
+        raise SystemExit('no Chromium found: set SPEECH_CHROME or install a Chrome for Testing')
     return p.chromium.launch_persistent_context(PROFILE, headless=True, executable_path=chrome, args=args), chrome
 
 
@@ -135,8 +145,60 @@ PAGE_HOOK = """(() => {
   };
 })();"""
 
+# Inside the worker (Playwright cannot read its console): every call to the
+# speech API, its status, and every error / warning line.
+WORKER_HOOK = """() => {
+  if (self.__speechE2E) return 'already';
+  self.__speechE2E = true;
+  let n = 0;
+  const log = (kind, text) => { try { chrome.storage.session.set({ ['ttse2e_' + String(Date.now()).padStart(13, '0') + '_w' + String(++n).padStart(5, '0')]: 'worker.' + kind + ': ' + text }); } catch (e) {} };
+  self.addEventListener('error', e => log('error', (e.message || '') + ' @ ' + (e.filename || '') + ':' + (e.lineno || '')));
+  self.addEventListener('unhandledrejection', e => log('unhandledrejection', e.reason && (e.reason.stack || e.reason.message || String(e.reason))));
+  for (const level of ['error', 'warn']) {
+    const fn = console[level].bind(console);
+    console[level] = (...a) => { log('console.' + level, a.map(x => x && x.stack || (typeof x === 'object' ? JSON.stringify(x) : String(x))).join(' ')); fn(...a); };
+  }
+  const origFetch = self.fetch.bind(self);
+  self.fetch = (input, init) => {
+    const url = String(typeof input === 'string' ? input : input.url);
+    const watched = url.includes('volces.com') || url.includes('bytedance.com') || url.startsWith('http://127.0.0.1');
+    if (watched) log('fetch', url);
+    return origFetch(input, init).then(res => { if (watched) log('fetch.done', 'HTTP ' + res.status); return res; },
+                                           err => { if (watched) log('fetch.failed', String(err)); throw err; });
+  };
+  return 'hooked';
+}"""
+
+PING = "() => { chrome.runtime.sendMessage('speech-e2e-ping'); return true; }"
+
+# The podcast, driven exactly like the panel's controller does: the
+# podcast-audio port, a `generate` request, everything the port sends back.
+PODCAST_ROUNDTRIP = """async ({ nlpTexts, audioConfig }) => {
+  const t0 = Date.now();
+  const log = (kind, text) => { try { chrome.storage.session.set({ ['ttse2e_' + String(Date.now()).padStart(13, '0') + '_p' + String(Math.round(performance.now() * 1000)).padStart(10, '0')]: 'podcast.' + kind + ': ' + text }); } catch (e) {} };
+  const out = { chunks: [], events: [], firstAudioMs: null, done: false, error: null };
+  const port = chrome.runtime.connect({ name: 'podcast-audio' });
+  await new Promise(resolve => {
+    const timer = setTimeout(() => { log('timeout', '60s without a terminal message'); resolve(); }, 60000);
+    port.onMessage.addListener(msg => {
+      if (msg.type === 'audio_chunk' && msg.data) { out.chunks.push(msg.data); out.firstAudioMs ??= Date.now() - t0; }
+      else {
+        out.events.push(msg);
+        log('recv', JSON.stringify(msg).slice(0, 200));
+        if (msg.type === 'done') out.done = true;
+        if (msg.type === 'error') out.error = msg;
+      }
+      if (msg.type === 'done' || msg.type === 'error') { clearTimeout(timer); port.disconnect(); resolve(); }
+    });
+    port.onDisconnect.addListener(() => { clearTimeout(timer); resolve(); });
+    port.postMessage({ type: 'generate', nlpTexts, audioConfig });
+    log('sent', nlpTexts.length + ' rounds');
+  });
+  return out;
+}"""
+
 SEED = """async ({ key, history, speed }) => {
-  await chrome.storage.local.set({ ttsApiKey: key });
+  await chrome.storage.local.set({ speechApiKey: key });
   await chrome.storage.sync.set({ language: 'zh', suggestQuestions: false, ttsAutoPlay: false, ttsSpeed: speed, citations: true });
   const tab = await chrome.tabs.getCurrent();
   await chrome.storage.session.set({ ['tabState_' + tab.id]: {
@@ -226,8 +288,19 @@ def take_logs(page):
     lines = page.evaluate(TAKE_EVIDENCE)
     for line in lines:
         LOGS.append(line)
-        print('  [page]', line[:300], flush=True)
+        print('  [worker]' if line.startswith('worker.') else '  [page]', line[:300], flush=True)
     return lines
+
+
+def wake_worker(ctx, page):
+    """The worker is torn down after 30s idle: wake it and (re)install its hook."""
+    page.evaluate(PING)
+    for _ in range(40):
+        if ctx.service_workers:
+            break
+        time.sleep(0.25)
+    worker = ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker', timeout=15_000)
+    return worker, worker.evaluate(WORKER_HOOK)
 
 
 def load_conversation(page, ext_id, key, answer, speed=1):
@@ -407,7 +480,65 @@ def main():
             check('a bad key: playback stopped cleanly (no zombie indicator)', page.evaluate(STATE)['indicator'] is False)
             page.screenshot(path=f'{OUT}/03-bad-key.png')
 
-            # ---- 7. nothing lingers -------------------------------------------------
+            # ---- 7. the podcast: the worker calls the HTTP endpoint itself --------
+            # (no local proxy, no WebSocket, no header rule — plain `fetch`)
+            _, hooked = wake_worker(ctx, page)
+            check('worker hooked for the podcast phases', hooked in ('hooked', 'already'), hooked)
+            hosts = ['zh_male_dayixiansheng_v2_saturn_bigtts', 'zh_female_mizaitongxue_v2_saturn_bigtts']
+            script = [{'speaker': hosts[0], 'text': '你好，欢迎来到测试播客。'}, {'speaker': hosts[1], 'text': '今天我们测试新的接口。'}]
+            audio = {'format': 'mp3', 'sample_rate': 24000, 'speech_rate': 0}
+
+            # 7a. the key is still the invalid one from the read-aloud phase above
+            pod_from = len(LOGS)
+            pod = page.evaluate(PODCAST_ROUNDTRIP, {'nlpTexts': script, 'audioConfig': audio})
+            time.sleep(0.5)
+            lines = take_logs(page)
+            check('podcast, bad key: refused and reported as podcast.authFailed (the fix is named)',
+                  bool(pod['error']) and pod['error'].get('errorKey') == 'podcast.authFailed' and 'Invalid X-Api-Key' in (pod['error'].get('error') or ''),
+                  pod['error'])
+            check('podcast, bad key: the endpoint said HTTP 200 — only the in-stream event tells',
+                  any('worker.fetch.done: HTTP 200' in l and 'podcast' in ''.join(lines[max(0, i - 1):i + 1]) for i, l in enumerate(lines))
+                  or any('worker.fetch: https://openspeech.bytedance.com/api/v3/podcast/sse' in l for l in lines),
+                  [l for l in lines if l.startswith('worker.fetch')][:3])
+
+            # 7b. no key at all
+            page.evaluate("async () => { await chrome.storage.local.remove('speechApiKey'); return true; }")
+            page.evaluate(TAKE_EVIDENCE)
+            pod = page.evaluate(PODCAST_ROUNDTRIP, {'nlpTexts': script, 'audioConfig': audio})
+            time.sleep(0.5)
+            lines = take_logs(page)
+            check('podcast, missing key: podcast.noTtsConfig and no request at all',
+                  bool(pod['error']) and pod['error'].get('errorKey') == 'podcast.noTtsConfig' and not [l for l in lines if l.startswith('worker.fetch')],
+                  pod['error'])
+
+            # 7c. the real thing
+            page.evaluate("async (key) => { await chrome.storage.local.set({ speechApiKey: key }); return true; }", KEY)
+            page.evaluate(TAKE_EVIDENCE)
+            pod = page.evaluate(PODCAST_ROUNDTRIP, {'nlpTexts': script, 'audioConfig': audio})
+            time.sleep(0.5)
+            lines = take_logs(page)
+            kinds = [e['type'] for e in pod['events']]
+            starts = [e for e in pod['events'] if e['type'] == 'round_start']
+            ends = [e for e in pod['events'] if e['type'] == 'round_end']
+            check('podcast: the worker called the SSE endpoint itself and got HTTP 200',
+                  any('worker.fetch: https://openspeech.bytedance.com/api/v3/podcast/sse' in l for l in lines)
+                  and any('worker.fetch.done: HTTP 200' in l for l in lines)
+                  and not [l for l in lines if '127.0.0.1' in l or 'podcasttts' in l],
+                  [l for l in lines if l.startswith('worker.fetch')][:3])
+            check('podcast: both hosts, round timings, audio and done arrived',
+                  pod['done'] and not pod['error'] and len(starts) == 2 and [e['speaker'] for e in starts] == hosts
+                  and len(ends) == 2 and len(pod['chunks']) >= 2 and (pod['firstAudioMs'] or 99999) < 8000,
+                  {'events': kinds, 'chunks': len(pod['chunks']), 'firstAudioMs': pod['firstAudioMs']})
+            claimed = ends[-1]['endTime'] if ends else 0
+            audio_bytes = base64.b64decode(''.join(pod['chunks']))
+            with open(f'{OUT}/podcast.mp3', 'wb') as f:
+                f.write(audio_bytes)
+            duration, _ = mp3_report(f'{OUT}/podcast.mp3')
+            check('podcast: the audio is a real mp3 as long as the rounds claim', bool(audio_bytes) and duration is not None and abs(duration - claimed) < 0.4,
+                  {'bytes': len(audio_bytes), 'seconds': duration and round(duration, 2), 'claimed': claimed})
+            page.screenshot(path=f'{OUT}/05-podcast.png')
+
+            # ---- 8. nothing lingers -------------------------------------------------
             rules = page.evaluate(SESSION_RULES)
             check('no X-Api-Key handshake rule is left behind', 4202 not in (rules or []), rules)
 
@@ -434,8 +565,11 @@ def main():
             check('options: the TTS card has none of the 2.0 fields left (Resource ID / App ID / Access Token)',
                   bool(tts_card) and not ({'Resource ID', 'App ID', 'Access Token'} & set(tts_labels)), tts_labels)
             podcast_labels = [f['label'] for f in podcast_card['fields']] if podcast_card else []
-            check('options: the podcast card keeps its own App ID / Access Token / Resource ID',
-                  podcast_labels == ['App ID', 'Access Token', 'Resource ID'], podcast_labels)
+            check('options: the podcast card is down to its Resource ID (it shares the speech API Key; no proxy settings)',
+                  podcast_labels == ['Resource ID'], podcast_labels)
+            check('options: no field anywhere still asks for the old console\'s App ID / Access Token',
+                  not [f for c in cards for f in c['fields'] if f['label'] in ('App ID', 'Access Token')],
+                  [f['label'] for c in cards for f in c['fields'] if f['label'] in ('App ID', 'Access Token')])
             options.screenshot(path=f'{OUT}/04-options.png', full_page=True)
             options.close()
         except Exception:
@@ -451,19 +585,20 @@ def main():
                 pass
             # A refused handshake fires `error` on the socket and makes Chrome itself log
             # "WebSocket connection … failed" / "status of 401" — all expected in the
-            # bad-key phase only. The page also logs `[TTS] error:` when a synthesis
-            # gives up, which that phase is meant to make happen.
+            # bad-key phase only. The page logs `[TTS] error:` when a synthesis gives
+            # up and the worker `[Podcast] callPodcast error:` when the podcast is
+            # refused — both are what the bad-key phases are meant to make happen.
             problems = []
             for i, line in enumerate(LOGS):
-                bad_key = bad_key_from <= i < bad_key_to
-                if '[TTS] error:' in line:
+                if '[TTS] error:' in line or '[Podcast] callPodcast error' in line:
                     continue
                 if line.startswith('ws.error'):
-                    if not bad_key:
+                    if not (bad_key_from <= i < bad_key_to):
                         problems.append(line)
-                elif line.startswith(('page.error', 'page.unhandledrejection', 'console.error', 'fetch.failed')):
+                elif line.startswith(('page.error', 'page.unhandledrejection', 'console.error', 'fetch.failed',
+                                      'worker.error', 'worker.unhandledrejection', 'worker.console.error', 'worker.fetch.failed')):
                     problems.append(line)
-            check('no unexpected errors in the page', not problems, problems[:4])
+            check('no unexpected errors in the page or the worker', not problems, problems[:4])
             console = [c for c in console
                        if '[TTS] error:' not in c and 'WebSocket connection to' not in c and 'status of 401' not in c]
             check('no console errors in the panel or the options page', not console, console[:4])
