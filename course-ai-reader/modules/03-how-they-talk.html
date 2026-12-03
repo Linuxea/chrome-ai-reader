@@ -92,8 +92,6 @@
 <span class="code-line"><span class="code-comment">// than magic strings, and so renames touch one place.</span></span>
 <span class="code-line"> </span>
 <span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">openAIChatPort</span> = (): <span class="code-tag">chrome.runtime.Port</span> =&gt; <span class="code-function">openPort</span>(<span class="code-property">PORT_NAMES</span>.<span class="code-property">AI_CHAT</span>);</span>
-<span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">openTTSPort</span> = (): <span class="code-tag">chrome.runtime.Port</span> =&gt; <span class="code-function">openPort</span>(<span class="code-property">PORT_NAMES</span>.<span class="code-property">TTS</span>);</span>
-<span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">openTTSDownloadPort</span> = (): <span class="code-tag">chrome.runtime.Port</span> =&gt; <span class="code-function">openPort</span>(<span class="code-property">PORT_NAMES</span>.<span class="code-property">TTS_DOWNLOAD</span>);</span>
 <span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">openSuggestPort</span> = (): <span class="code-tag">chrome.runtime.Port</span> =&gt; <span class="code-function">openPort</span>(<span class="code-property">PORT_NAMES</span>.<span class="code-property">SUGGEST_QUESTIONS</span>);</span>
             </code></pre>
           </div>
@@ -102,12 +100,12 @@
             <div class="translation-lines">
               <p class="tl">导出一个函数：给它端口名字，返回一条已经接好的通道。</p>
               <p class="tl">真正连线的一行：把名字交给浏览器，由它把两头的管道接好。</p>
-              <p class="tl">接下来是四个「开小灶」的快捷方式。</p>
+              <p class="tl">接下来是几个「开小灶」的快捷方式。</p>
               <p class="tl">注释：为什么要有这些快捷方式 ——</p>
               <p class="tl">调用处读起来像在表达意图（「打开 AI 聊天端口」），而不是一串魔法字符串；</p>
               <p class="tl">而且改名的时候只动一个地方。</p>
               <p class="tl">要开 AI 问答这条线？调 openAIChatPort()，它自己去 PORT_NAMES 表里查 AI_CHAT。</p>
-              <p class="tl">朗读、下载朗读、推荐追问 —— 每个通道一个函数，写法一模一样。</p>
+              <p class="tl">要开推荐追问这条线？调 openSuggestPort()。每个通道一个函数，写法一模一样。</p>
             </div>
           </div>
         </div>
@@ -120,8 +118,6 @@
             <pre><code>
 <span class="code-line"><span class="code-keyword">export const</span> <span class="code-property">PORT_NAMES</span> = {</span>
 <span class="code-line">  <span class="code-property">AI_CHAT</span>: <span class="code-string">'ai-chat'</span>,</span>
-<span class="code-line">  <span class="code-property">TTS</span>: <span class="code-string">'tts'</span>,</span>
-<span class="code-line">  <span class="code-property">TTS_DOWNLOAD</span>: <span class="code-string">'tts-download'</span>,</span>
 <span class="code-line">  <span class="code-property">SUGGEST_QUESTIONS</span>: <span class="code-string">'suggest-questions'</span>,</span>
 <span class="code-line">  <span class="code-property">PODCAST_LLM</span>: <span class="code-string">'podcast-llm'</span>,</span>
 <span class="code-line">  <span class="code-property">PODCAST_AUDIO</span>: <span class="code-string">'podcast-audio'</span>,</span>
@@ -138,8 +134,7 @@
             <div class="translation-lines">
               <p class="tl">整个扩展的端口名字，都住在这一个对象里。</p>
               <p class="tl">AI 问答这条线，暗号叫 'ai-chat'。</p>
-              <p class="tl">朗读是 'tts'，下载朗读是 'tts-download'。</p>
-              <p class="tl">推荐追问是 'suggest-questions'。</p>
+                            <p class="tl">推荐追问是 'suggest-questions'。</p>
               <p class="tl">播客的脚本和音频，各有各的暗号。</p>
               <p class="tl">深度批阅是 'annotation'。</p>
               <p class="tl">（注释）F7 沉浸式翻译：这一条是内容脚本和后台之间专用的。</p>
@@ -149,20 +144,12 @@
           </div>
         </div>
 
-        <p>一共 8 条线，每条线的用途一眼就懂：</p>
+        <p>一共 6 条线，每条线的用途一眼就懂（朗读不在这张表里 —— 它不走端口，原因见模块 04）：</p>
 
         <div class="badge-list animate-in">
           <div class="badge-item">
             <code class="badge-code">ai-chat</code>
             <span class="badge-desc">问答：模型的主线对话，流式吐字走它</span>
-          </div>
-          <div class="badge-item">
-            <code class="badge-code">tts</code>
-            <span class="badge-desc">朗读：把答案念出来（文字转语音）</span>
-          </div>
-          <div class="badge-item">
-            <code class="badge-code">tts-download</code>
-            <span class="badge-desc">下载朗读：把整段朗读存成一个 mp3 文件</span>
           </div>
           <div class="badge-item">
             <code class="badge-code">suggest-questions</code>
@@ -234,7 +221,7 @@
               <p class="tl">（注释）结束原因如果是 length，意思是答案被输出上限截断了。</p>
               <p class="tl">（注释）web 只有联网搜索时才出现：搜索步骤、引用的来源、以及引用出现在哪。</p>
               <p class="tl">done：说完了。附带结束原因、用了多少 <span class="term" data-definition="token 是模型计费计长的单位，大致相当于一个词或一个汉字。答案越长、上下文越多，token 就越多。">token</span>、哪个模型、有没有联网。</p>
-              <p class="tl">error：出错了。可以带一句原始错误，也可以带一个错误码（比如 error.ttsError）。</p>
+              <p class="tl">error：出错了。可以带一句原始错误，也可以带一个错误码（比如 error.streamTimeout）。</p>
               <p class="tl">（注释）联网搜索：服务端的一次调用开始或结束，边流边转发，</p>
               <p class="tl">（注释）这样答案还没出来的时候，面板也能先把搜索过程显示出来。</p>
               <p class="tl">search_event：一条搜索进度。</p>

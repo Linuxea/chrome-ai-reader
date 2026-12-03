@@ -254,7 +254,7 @@ function restoreTabState(stored: TabState | undefined): TabState {
 
 8. **小测验：分诊** — 3 scenario questions:
    - Q1: 用户说"我按了停止按钮，界面还在转圈"。按分诊表，第一个该看哪里？ → correct: `stream-controller.ts` 的 `finalize()` / `abortGeneration()` —— 怀疑"收尾没被调用"，而不是先去查模型服务
-   - Q2: 用户换了一台电脑，语音功能提示"缺少配置"。最可能的原因是？ → correct: TTS 的 App ID 存在 storage.sync（跟着账号走），访问密钥存在 storage.local（只在本机）；换机器只带走了前者，于是"有 App ID、没密钥"。两个密钥本来就不在一个抽屉里。
+   - Q2: 用户换了一台电脑，朗读功能提示"请先填写 API Key"。最可能的原因是？ → correct: 朗读用的 API Key 是密钥，只存在本机的 storage.local（不跟账号同步）；换机器后普通设置同步过来了、密钥没跟过来。在设置页重新填一次 API Key 就好。
    - Q3: 你在侧边栏改了对话历史（新增一条消息），界面没刷新。你会怎么改？ → correct: 改完之后调 `useTabsStore.getState().bump()`。不要试图"让 React 感知到"—— 这个项目用计数器通知，不是靠引用变化。
 
 ## Interaction checklist

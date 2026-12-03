@@ -86,7 +86,7 @@
             <div class="icon-circle" style="background: var(--color-actor-3)">🧭</div>
             <div>
               <strong>后台 worker background/</strong>
-              <p>总调度：转发请求给模型、接通 <span class="term" data-definition="TTS = text to speech，文字转语音。模型答完字之后，还可以把它念出来给你听。">TTS</span>、管理右键菜单、存高亮到数据库。</p>
+              <p>总调度：转发请求给模型、管理右键菜单、存高亮到数据库。朗读（<span class="term" data-definition="TTS = text to speech，文字转语音。模型答完字之后，还可以把它念出来给你听。">TTS</span>）不归它管：面板自己连语音服务（模块 04 讲原因）。</p>
             </div>
           </div>
           <div class="icon-row animate-in">
@@ -207,7 +207,7 @@
             <span class="translation-label">CODE</span>
             <pre><code>
 <span class="code-line"><span class="code-comment">/** Keys stored in chrome.storage.local and never exported unless asked. */</span></span>
-<span class="code-line"><span class="code-keyword">export const</span> <span class="code-property">SECRET_KEYS</span>: <span class="code-property">readonly</span> <span class="code-property">SettingKey</span>[] = [<span class="code-string">'apiKey'</span>, <span class="code-string">'ttsAccessKey'</span>];</span>
+<span class="code-line"><span class="code-keyword">export const</span> <span class="code-property">SECRET_KEYS</span>: <span class="code-property">readonly</span> <span class="code-property">SettingKey</span>[] = [<span class="code-string">'apiKey'</span>, <span class="code-string">'ttsAccessKey'</span>, <span class="code-string">'ttsApiKey'</span>];</span>
             </code></pre>
             <pre><code>
 <span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">isSecret</span> = (<span class="code-property">key</span>: <span class="code-property">string</span>): <span class="code-property">boolean</span> =&gt; (<span class="code-property">SECRET_KEYS</span> <span class="code-keyword">as</span> <span class="code-property">readonly</span> <span class="code-property">string</span>[]).<span class="code-function">includes</span>(<span class="code-property">key</span>);</span>
@@ -217,7 +217,7 @@
             <span class="translation-label">PLAIN ENGLISH</span>
             <div class="translation-lines">
               <p class="tl">这一行注释就是全部规矩：名单上的键住在本机存储里，导出备份时默认不带走。</p>
-              <p class="tl">密钥名单只有两个：模型服务的 apiKey，和语音服务的 ttsAccessKey。</p>
+              <p class="tl">密钥名单有三个：模型服务的 apiKey，朗读服务的 ttsApiKey，和播客的 ttsAccessKey。</p>
               <p class="tl">第二段只做一件事：问「这个键在名单上吗？」——整个项目里判断密钥身份的地方，就这一个。</p>
             </div>
           </div>
@@ -275,7 +275,7 @@
           <div class="callout-icon">⚠️</div>
           <div class="callout-content">
             <strong class="callout-title">曾经真出过事故</strong>
-            <p>TTS 的 App ID 存在 sync、访问密钥存在 local。用户换机器只带走了前者，于是「App ID 有、密钥没了」，语音功能集体哑火。这就是为什么密钥必须和普通设置分居。</p>
+            <p>以前 TTS 的配置分成两半：App ID 存在 sync、访问密钥存在 local。用户换机器只带走了前者，于是「App ID 有、密钥没了」，语音功能集体哑火。这就是为什么密钥必须和普通设置分居 —— 现在朗读只认一把 API Key，整把都放在本机。</p>
           </div>
         </div>
       </section>

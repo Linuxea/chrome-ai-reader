@@ -40,7 +40,7 @@ export interface Settings {
 
 ```ts
 /** Keys stored in chrome.storage.local and never exported unless asked. */
-export const SECRET_KEYS: readonly SettingKey[] = ['apiKey', 'ttsAccessKey'];
+export const SECRET_KEYS: readonly SettingKey[] = ['apiKey', 'ttsAccessKey', 'ttsApiKey'];
 ```
 
 ```ts
@@ -77,8 +77,6 @@ export function openPort(name: PortName): chrome.runtime.Port {
 // than magic strings, and so renames touch one place.
 
 export const openAIChatPort = (): chrome.runtime.Port => openPort(PORT_NAMES.AI_CHAT);
-export const openTTSPort = (): chrome.runtime.Port => openPort(PORT_NAMES.TTS);
-export const openTTSDownloadPort = (): chrome.runtime.Port => openPort(PORT_NAMES.TTS_DOWNLOAD);
 export const openSuggestPort = (): chrome.runtime.Port => openPort(PORT_NAMES.SUGGEST_QUESTIONS);
 export const openPodcastLLMPort = (): chrome.runtime.Port => openPort(PORT_NAMES.PODCAST_LLM);
 export const openPodcastAudioPort = (): chrome.runtime.Port => openPort(PORT_NAMES.PODCAST_AUDIO);
@@ -135,7 +133,7 @@ src/
 2. **编辑部里每个人管什么** — `icon-rows` with 4 rows (icon-circle + strong + p):
    - 🧑‍💻 侧边栏 `panel/` — "你看到的一切：聊天窗口、快捷按钮、设置里的各种开关。"
    - 🔍 网页内容脚本 `content/` — "钻进你正在读的那篇文章里，提取正文、划线、显示批注气泡。"
-   - 🧭 后台 worker `background/` — "总调度：转发请求给模型、接通 TTS、管理右键菜单、存高亮到数据库。"
+   - 🧭 后台 worker `background/` — "总调度：转发请求给模型、管理右键菜单、存高亮到数据库。朗读（TTS）不归它管：面板自己连语音服务（模块 04 讲原因）。"
    - ⚙️ 设置页 `options/` — "另一个独立页面，专门放配置项。它和侧边栏不共享任何代码。"
    - Add below: 一句话总结 —— 「侧边栏管"说"，内容脚本管"看"，worker 管"跑"，设置页管"配"。」
 
@@ -149,7 +147,7 @@ src/
 
 4. **密钥该放哪儿：一个只有一处知道答案的地方** — code↔English translation block with Snippet D (or C + D). Explain: `chrome.storage.sync` 跟着你的 Google 账号走（换电脑也在），`chrome.storage.local` 只在这台机器上。API 密钥属于后者。调用方**永远不选区**，是 `settings.ts` 按 key 决定。
    - Add a small `pattern-cards` (2 cards): `storage.sync` (跟着账号走 / 适合"主题、语言、模型名") vs `storage.local` (只在本机 / 适合"API 密钥、访问密钥").
-   - `callout callout-warning`: 「曾经真出过事故」—— TTS 的 App ID 存在 sync、访问密钥存在 local。用户换机器只带走了前者，于是"App ID 有、密钥没了"，语音功能集体哑火。这就是为什么密钥必须和普通设置分居。
+   - `callout callout-warning`: 「曾经真出过事故」—— 以前 TTS 的配置分成两半：App ID 存在 sync、访问密钥存在 local。用户换机器只带走了前者，于是"App ID 有、密钥没了"，语音功能集体哑火。这就是为什么密钥必须和普通设置分居 —— 现在朗读只认一把 API Key（`ttsApiKey`），整把都放在本机。
 
 5. **小测验：该往哪放？** — quiz, 3 scenario questions:
    - Q1: 你要加一个功能：读取用户最近打开的 5 个标签页标题。逻辑该放哪？ → correct: `src/platform/tabs.ts`（碰 chrome.tabs 的地方只有 platform），并在 `panel/lib/` 写一个纯函数包装。选项：panel/components 里直接调 chrome.tabs / background/ 里写 / platform/ 里加一个 API / shared/ 里写

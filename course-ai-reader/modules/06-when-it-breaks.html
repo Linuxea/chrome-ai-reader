@@ -522,7 +522,7 @@
           </div>
         </div>
 
-        <p>这段注释值得单独说一句：这个扩展以前「合成失败」只在控制台里留一行字，用户那边毫无动静——于是没人知道 TTS 的 App ID 或密钥丢了。是后来补上了这条「把错误喊出来」的链路，才在一台只丢了 App ID 的机器上把它逮住。</p>
+        <p>这段注释值得单独说一句：这个扩展以前「合成失败」只在控制台里留一行字，用户那边毫无动静——于是没人知道 TTS 的密钥丢了（那时语音合成的配置还分成 App ID 和访问密钥两半，丢一半就哑）。是后来补上了这条「把错误喊出来」的链路，才在一台只丢了其中一半的机器上把它逮住。</p>
       </section>
 
       <!-- ─────────── SCREEN 7 ─────────── -->
@@ -713,13 +713,13 @@
 
           <div class="quiz-question-block"
                data-correct="option-a"
-               data-explanation-right="正是。语音合成用的是自己的一套 App ID + 访问密钥，而这两个东西住在不同的抽屉：App ID 在会跟着账号同步的 storage.sync，访问密钥在只留本机的 storage.local。换电脑时同步的跟着账号来了、密钥没来，于是变成「有 App ID、没密钥」。修法就是在新机器上重新填一次访问密钥。"
-               data-explanation-wrong="语音合成不共用模型 API 的那套密钥，它自己有一套 App ID + 访问密钥。关键在于：App ID 存在会跟着账号同步的 storage.sync，访问密钥存在只留本机的 storage.local。换机器只带走了前者，于是变成「有 App ID、没密钥」——两个密钥本来就不在一个抽屉里。">
-            <h3 class="quiz-question">用户换了一台电脑，语音功能提示「缺少配置」。最可能的原因是？</h3>
+               data-explanation-right="正是。朗读用的 API Key 是密钥，只留在本机的 storage.local，不会跟着账号同步；换电脑后普通设置同步过来了、密钥却没来，于是提示缺少配置。修法就是在新机器上重新填一次 API Key。"
+               data-explanation-wrong="朗读用的是自己的 API Key（不和模型 API 共用），而密钥只存在本机的 storage.local —— storage.sync 才是跟着账号走的那个抽屉。换电脑时普通设置同步过来了、密钥没来。在设置页重新填一次 API Key 就好。">
+            <h3 class="quiz-question">用户换了一台电脑，朗读功能提示「请先填写 API Key」。最可能的原因是？</h3>
             <div class="quiz-options">
               <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
                 <div class="quiz-option-radio"></div>
-                <span>TTS 的 App ID 存在 storage.sync（跟着账号走），访问密钥存在 storage.local（只在本机）——换机器只带走了前者</span>
+                <span>朗读用的 API Key 是密钥，只存在本机的 storage.local（不跟账号同步）——换机器后它没跟过来</span>
               </button>
               <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
                 <div class="quiz-option-radio"></div>

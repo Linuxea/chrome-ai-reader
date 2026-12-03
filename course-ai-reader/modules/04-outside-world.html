@@ -27,7 +27,7 @@
               <div class="arch-icon">🔍</div>
               <span>联网搜索</span>
             </div>
-            <div class="arch-component" data-desc="文字转语音。App ID + 访问密钥两件套，按字符计费。">
+            <div class="arch-component" data-desc="文字转语音。用一把 API Key 鉴权，按字符计费。">
               <div class="arch-icon">🔊</div>
               <span>火山引擎 TTS</span>
             </div>
@@ -376,34 +376,47 @@
 
       <!-- ══════════════════ SCREEN 6 ══════════════════ -->
       <section class="screen animate-in">
-        <h2 class="screen-heading">语音这一层：TTS 的两件套</h2>
+        <h2 class="screen-heading">语音这一层：面板自己接的一条电话线</h2>
 
-        <p>文字转语音走的是火山引擎的 TTS 服务：<strong>App ID + 访问密钥</strong>两件套，按字符计费。有意思的是这两件套和模型密钥不住在同一个抽屉 —— 模型服务地址跟账号走，<span class="term" data-definition="密钥住在本机抽屉里（storage.local），不会跟着账号同步到别的电脑；普通设置（地址、模型名）才放在跟账号走的抽屉里。">密钥</span>只留在本机。</p>
+        <p>文字转语音走的是火山引擎的「豆包语音合成 3.0」：用一把 <span class="term" data-definition="API Key 是服务商发给你的通行证，一串字符。谁拿到它，谁就能以你的名义调用、花钱。">API Key</span> 鉴权（只留在本机），按字符计费。有意思的是，这条线<strong>不经过后台 worker</strong>，是面板自己连的。</p>
+
+        <p>为什么？语音服务要求在「握手」时带一把钥匙，可浏览器的 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span> 不让代码自己加<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>。解法是一条「会话级规则」临时把钥匙塞进去 —— 但实测发现，Chrome 只认<span class="term" data-definition="页面（page）指侧边栏、设置页、标签页这类有界面的扩展页面；worker 是没有界面的后台。">页面</span>发起的连接，不认后台 worker 发起的。于是这条线搬进了面板，worker 不再插手。</p>
 
         <div class="translation-block animate-in">
           <div class="translation-code">
             <span class="translation-label">CODE</span>
             <pre><code>
-<span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">callTTS</span>(text: string, port: chrome.runtime.Port): Promise&lt;void&gt; {</span>
-<span class="code-line">  <span class="code-keyword">const</span> config = <span class="code-keyword">await</span> <span class="code-function">readSettings</span>([<span class="code-string">'ttsAppId'</span>, <span class="code-string">'ttsAccessKey'</span>, <span class="code-string">'ttsResourceId'</span>, <span class="code-string">'ttsSpeaker'</span>]);</span>
-<span class="code-line">  <span class="code-keyword">if</span> (!config.ttsAppId || !config.ttsAccessKey) { <span class="code-function">safePostMessage</span>(port, { type: <span class="code-string">'error'</span>, errorKey: <span class="code-string">'error.noTtsConfig'</span> }); <span class="code-keyword">return</span>; }</span>
-<span class="code-line"></span>
-<span class="code-line">    <span class="code-keyword">const</span> response = <span class="code-keyword">await</span> <span class="code-function">fetch</span>(<span class="code-string">'https://openspeech.bytedance.com/api/v3/tts/unidirectional/sse'</span>, {</span>
-<span class="code-line">      method: <span class="code-string">'POST'</span>, headers: { <span class="code-string">'Content-Type'</span>: <span class="code-string">'application/json'</span>, <span class="code-string">'X-Api-App-Id'</span>: config.ttsAppId, <span class="code-string">'X-Api-Access-Key'</span>: config.ttsAccessKey, <span class="code-string">'X-Api-Resource-Id'</span>: resourceId },</span>
-<span class="code-line">      body: <span class="code-function">JSON.stringify</span>({ user: { uid: <span class="code-string">'chrome-ext'</span> }, req_params: { text, speaker, audio_params: { format: TTS_AUDIO_PARAMS.format, sample_rate: TTS_AUDIO_PARAMS.sampleRate }, additions: <span class="code-string">'{"disable_markdown_filter":true}'</span> } }),</span>
-<span class="code-line">      signal: controller.signal,</span>
-<span class="code-line">    });</span>
-    </code></pre>
+<span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">synthesizeBatch</span>(</span>
+<span class="code-line">  <span class="code-property">config</span>: <span class="code-tag">TtsConfig</span>,</span>
+<span class="code-line">  <span class="code-property">text</span>: <span class="code-tag">string</span>,</span>
+<span class="code-line">  <span class="code-property">opts</span>: { <span class="code-property">mode</span>: <span class="code-tag">TtsMode</span>; <span class="code-property">onChunk</span>: (<span class="code-property">bytes</span>: <span class="code-tag">ArrayBuffer</span>) =&gt; <span class="code-tag">void</span>; <span class="code-property">signal</span>?: <span class="code-tag">AbortSignal</span> },</span>
+<span class="code-line">): <span class="code-tag">Promise</span>&lt;<span class="code-tag">void</span>&gt; {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-property">opts</span>.<span class="code-property">signal</span>?.aborted) <span class="code-keyword">return</span>; <span class="code-comment">// stopped before anything was sent — not even a socket is opened</span></span>
+<span class="code-line">  <span class="code-keyword">try</span> {</span>
+<span class="code-line">    <span class="code-keyword">await</span> <span class="code-function">runBatch</span>(<span class="code-property">config</span>, <span class="code-property">text</span>, <span class="code-property">opts</span>);</span>
+<span class="code-line">  } <span class="code-keyword">catch</span> (e) {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!(e <span class="code-keyword">instanceof</span> <span class="code-tag">TtsError</span>) || !e.<span class="code-property">connectFailure</span>) <span class="code-keyword">throw</span> e;</span>
+<span class="code-line">    console.<span class="code-function">warn</span>(<span class="code-string">'[TTS] WebSocket unavailable, using the HTTP endpoint:'</span>, e.<span class="code-property">message</span>);</span>
+<span class="code-line">    <span class="code-keyword">await</span> <span class="code-function">synthesizeHttp</span>(<span class="code-property">config</span>, <span class="code-property">text</span>, <span class="code-property">opts</span>);</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span>
+            </code></pre>
           </div>
           <div class="translation-english">
             <span class="translation-label">PLAIN ENGLISH</span>
             <div class="translation-lines">
-              <p class="tl">读配置：App ID、访问密钥、资源 ID、音色。</p>
-              <p class="tl">两件套缺任何一个都不干，直接回一句「没配 TTS」给面板。</p>
-              <p class="tl">向火山引擎的 SSE 端点发请求 —— 服务端边合成边把音频一小段一小段送回来。</p>
-              <p class="tl"><span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>里带着三件套：App ID、访问密钥、资源 ID —— 服务端靠它们认人、认套餐。</p>
-              <p class="tl">请求体里是这次要念的文字、音色、音频格式和采样率（<span class="term" data-definition="采样率是声音每秒被记录多少次，单位 Hz —— 越高越接近原声，文件也越大。">采样率</span>）。</p>
-              <p class="tl">还有一个开关：别让服务端的 Markdown 过滤器动我们的标记。</p>
+              <p class="tl">合成一批（也就是一段）：交给它配置、要念的文字，和一个「每收到一块音频就调用」的回调。</p>
+              <p class="tl">配置 = API Key、音色、模型、语种。</p>
+              <p class="tl">text = 这一段要念的文字。</p>
+              <p class="tl">opts 里有三样：模式（朗读 / 下载）、回调、取消信号。</p>
+              <p class="tl">整批音频到齐，这件事才算完成。</p>
+              <p class="tl">已经有人喊停了？直接返回 —— 连接都不开。</p>
+              <p class="tl">先试正路：一条 WebSocket 长连接。</p>
+              <p class="tl">把这一批发出去，等音频一块块回来。</p>
+              <p class="tl">出错了。</p>
+              <p class="tl">如果不是「连接根本没建立起来」这类错（比如密钥不对、音色不存在），原样往上抛，让界面去提示。</p>
+              <p class="tl">只是连不上 WebSocket？记一行日志，换备用路。</p>
+              <p class="tl">备用路：同一个服务的 HTTP 接口，一段一个请求。</p>
             </div>
           </div>
         </div>
@@ -413,17 +426,25 @@
         <div class="flow-steps animate-in">
           <div class="flow-step">
             <div class="flow-step-num">1</div>
-            <p>面板把答案文本交给 worker</p>
+            <p>面板把答案切成段，一段一批发过去</p>
           </div>
           <div class="flow-arrow">→</div>
           <div class="flow-step">
             <div class="flow-step-num">2</div>
-            <p>worker 调 TTS 服务，音频一段段回来</p>
+            <p>同一条连接上依次合成，音频一块块回来</p>
           </div>
           <div class="flow-arrow">→</div>
           <div class="flow-step">
             <div class="flow-step-num">3</div>
             <p>音频进 IndexedDB 缓存，播放器接力播</p>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">一段正好是一个完整音频</strong>
+            <p>服务端每收到一批（一段），就回一个带独立文件头的 mp3。所以「分段缓存、分段播放」这两样一行都不用改 —— 换的只是运送方式。</p>
           </div>
         </div>
       </section>
@@ -432,7 +453,7 @@
       <section class="screen animate-in">
         <h2 class="screen-heading">播客功能为什么需要一个本地小服务器？</h2>
 
-        <p>播客功能要跟火山引擎的 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span> 说话，但浏览器有个规矩：扩展不能给 WebSocket 的握手随意加自定义<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>。解法是一条「<strong>会话级规则</strong>」—— 临时给那个网址注入 <code>X-Api-*</code> 头，用完就删。</p>
+        <p>播客功能要跟火山引擎的 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span> 说话，但浏览器有个规矩：扩展不能给 WebSocket 的握手随意加自定义<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>。解法是一条「<strong>会话级规则</strong>」—— 临时给那个网址注入 <code>X-Api-*</code> 头，用完就删。（2026-12 实测补充：Chrome 并不把这类规则作用到 <strong>worker</strong> 发起的 WebSocket 上，所以播客的「直连」目前实际总会回退到本地代理；朗读功能正是因此改成了由面板自己连线，见上一屏。）</p>
 
         <div class="translation-block animate-in">
           <div class="translation-code">

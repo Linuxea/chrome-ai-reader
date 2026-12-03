@@ -21,18 +21,14 @@ export function openPort(name: PortName): chrome.runtime.Port {
 // than magic strings, and so renames touch one place.
 
 export const openAIChatPort = (): chrome.runtime.Port => openPort(PORT_NAMES.AI_CHAT);
-export const openTTSPort = (): chrome.runtime.Port => openPort(PORT_NAMES.TTS);
-export const openTTSDownloadPort = (): chrome.runtime.Port => openPort(PORT_NAMES.TTS_DOWNLOAD);
 export const openSuggestPort = (): chrome.runtime.Port => openPort(PORT_NAMES.SUGGEST_QUESTIONS);
 ```
 
-### Snippet B — the port name registry (`src/shared/protocol.ts:23-35`)
+### Snippet B — the port name registry (`src/shared/protocol.ts`; TTS has no port — synthesis runs in the panel, see module 04)
 
 ```ts
 export const PORT_NAMES = {
   AI_CHAT: 'ai-chat',
-  TTS: 'tts',
-  TTS_DOWNLOAD: 'tts-download',
   SUGGEST_QUESTIONS: 'suggest-questions',
   PODCAST_LLM: 'podcast-llm',
   PODCAST_AUDIO: 'podcast-audio',
@@ -163,7 +159,7 @@ export function sendTabMessage(tabId: number, message: unknown): Promise<unknown
    - Below: a `callout callout-accent` aha: **「怎么选？」** —— 判据只有一条：**结果是不是一块一块来的？** 是 → 端口；不是 → 明信片。用明信片做流式，模型吐到一半你只能干等；用端口做一次性查询，你会留下一条永远不关闭的连接。
 
 2. **打开一条专线：名字代替暗号** — code↔English translation block with Snippet A (+ mention Snippet B). Explain: 端口名字是一串字符串（`'ai-chat'`），以前它在 10 个地方被手写出来；现在只有一个地方定义（`PORT_NAMES`），其他地方只能用 `openAIChatPort()`。
-   - Add `badge-list` of the 8 port names with one-line plain-English meanings: ai-chat（问答）, tts（朗读）, tts-download（下载朗读）, suggest-questions（推荐追问）, podcast-llm（播客脚本）, podcast-audio（播客音频）, annotation（深度批阅）, translate（对照翻译）.
+   - Add `badge-list` of the 6 port names with one-line plain-English meanings: ai-chat（问答）, suggest-questions（推荐追问）, podcast-llm（播客脚本）, podcast-audio（播客音频）, annotation（深度批阅）, translate（对照翻译）.
 
 3. **线路协议 = 一份合同** — code↔English translation block with Snippet C. Explain the `type` field is the "这句话是什么意思"的标签。Explain `thinking` vs `chunk`（模型在思考时先吐思考过程，再吐正式答案）。Explain `retry`（"刚才那次断了，我重来了"）and `search_event`.
    - Add `callout callout-info`: **「为什么协议定义放在 shared/？」** —— 因为 worker 和侧边栏是两个独立打包的文件，谁也看不见谁的源码。只有一份定义放在两边都能 import 的地方，两边才可能说同一种话。改一个字段，两边同时编译报错 —— 这比"运行时才发现"好一万倍。

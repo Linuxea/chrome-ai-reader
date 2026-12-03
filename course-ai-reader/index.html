@@ -563,7 +563,7 @@
             <div class="icon-circle" style="background: var(--color-actor-3)">🧭</div>
             <div>
               <strong>后台 worker background/</strong>
-              <p>总调度：转发请求给模型、接通 <span class="term" data-definition="TTS = text to speech，文字转语音。模型答完字之后，还可以把它念出来给你听。">TTS</span>、管理右键菜单、存高亮到数据库。</p>
+              <p>总调度：转发请求给模型、管理右键菜单、存高亮到数据库。朗读（<span class="term" data-definition="TTS = text to speech，文字转语音。模型答完字之后，还可以把它念出来给你听。">TTS</span>）不归它管：面板自己连语音服务（模块 04 讲原因）。</p>
             </div>
           </div>
           <div class="icon-row animate-in">
@@ -684,7 +684,7 @@
             <span class="translation-label">CODE</span>
             <pre><code>
 <span class="code-line"><span class="code-comment">/** Keys stored in chrome.storage.local and never exported unless asked. */</span></span>
-<span class="code-line"><span class="code-keyword">export const</span> <span class="code-property">SECRET_KEYS</span>: <span class="code-property">readonly</span> <span class="code-property">SettingKey</span>[] = [<span class="code-string">'apiKey'</span>, <span class="code-string">'ttsAccessKey'</span>];</span>
+<span class="code-line"><span class="code-keyword">export const</span> <span class="code-property">SECRET_KEYS</span>: <span class="code-property">readonly</span> <span class="code-property">SettingKey</span>[] = [<span class="code-string">'apiKey'</span>, <span class="code-string">'ttsAccessKey'</span>, <span class="code-string">'ttsApiKey'</span>];</span>
             </code></pre>
             <pre><code>
 <span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">isSecret</span> = (<span class="code-property">key</span>: <span class="code-property">string</span>): <span class="code-property">boolean</span> =&gt; (<span class="code-property">SECRET_KEYS</span> <span class="code-keyword">as</span> <span class="code-property">readonly</span> <span class="code-property">string</span>[]).<span class="code-function">includes</span>(<span class="code-property">key</span>);</span>
@@ -694,7 +694,7 @@
             <span class="translation-label">PLAIN ENGLISH</span>
             <div class="translation-lines">
               <p class="tl">这一行注释就是全部规矩：名单上的键住在本机存储里，导出备份时默认不带走。</p>
-              <p class="tl">密钥名单只有两个：模型服务的 apiKey，和语音服务的 ttsAccessKey。</p>
+              <p class="tl">密钥名单有三个：模型服务的 apiKey，朗读服务的 ttsApiKey，和播客的 ttsAccessKey。</p>
               <p class="tl">第二段只做一件事：问「这个键在名单上吗？」——整个项目里判断密钥身份的地方，就这一个。</p>
             </div>
           </div>
@@ -752,7 +752,7 @@
           <div class="callout-icon">⚠️</div>
           <div class="callout-content">
             <strong class="callout-title">曾经真出过事故</strong>
-            <p>TTS 的 App ID 存在 sync、访问密钥存在 local。用户换机器只带走了前者，于是「App ID 有、密钥没了」，语音功能集体哑火。这就是为什么密钥必须和普通设置分居。</p>
+            <p>以前 TTS 的配置分成两半：App ID 存在 sync、访问密钥存在 local。用户换机器只带走了前者，于是「App ID 有、密钥没了」，语音功能集体哑火。这就是为什么密钥必须和普通设置分居 —— 现在朗读只认一把 API Key，整把都放在本机。</p>
           </div>
         </div>
       </section>
@@ -946,8 +946,6 @@
 <span class="code-line"><span class="code-comment">// than magic strings, and so renames touch one place.</span></span>
 <span class="code-line"> </span>
 <span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">openAIChatPort</span> = (): <span class="code-tag">chrome.runtime.Port</span> =&gt; <span class="code-function">openPort</span>(<span class="code-property">PORT_NAMES</span>.<span class="code-property">AI_CHAT</span>);</span>
-<span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">openTTSPort</span> = (): <span class="code-tag">chrome.runtime.Port</span> =&gt; <span class="code-function">openPort</span>(<span class="code-property">PORT_NAMES</span>.<span class="code-property">TTS</span>);</span>
-<span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">openTTSDownloadPort</span> = (): <span class="code-tag">chrome.runtime.Port</span> =&gt; <span class="code-function">openPort</span>(<span class="code-property">PORT_NAMES</span>.<span class="code-property">TTS_DOWNLOAD</span>);</span>
 <span class="code-line"><span class="code-keyword">export const</span> <span class="code-function">openSuggestPort</span> = (): <span class="code-tag">chrome.runtime.Port</span> =&gt; <span class="code-function">openPort</span>(<span class="code-property">PORT_NAMES</span>.<span class="code-property">SUGGEST_QUESTIONS</span>);</span>
             </code></pre>
           </div>
@@ -956,12 +954,12 @@
             <div class="translation-lines">
               <p class="tl">导出一个函数：给它端口名字，返回一条已经接好的通道。</p>
               <p class="tl">真正连线的一行：把名字交给浏览器，由它把两头的管道接好。</p>
-              <p class="tl">接下来是四个「开小灶」的快捷方式。</p>
+              <p class="tl">接下来是几个「开小灶」的快捷方式。</p>
               <p class="tl">注释：为什么要有这些快捷方式 ——</p>
               <p class="tl">调用处读起来像在表达意图（「打开 AI 聊天端口」），而不是一串魔法字符串；</p>
               <p class="tl">而且改名的时候只动一个地方。</p>
               <p class="tl">要开 AI 问答这条线？调 openAIChatPort()，它自己去 PORT_NAMES 表里查 AI_CHAT。</p>
-              <p class="tl">朗读、下载朗读、推荐追问 —— 每个通道一个函数，写法一模一样。</p>
+              <p class="tl">要开推荐追问这条线？调 openSuggestPort()。每个通道一个函数，写法一模一样。</p>
             </div>
           </div>
         </div>
@@ -974,8 +972,6 @@
             <pre><code>
 <span class="code-line"><span class="code-keyword">export const</span> <span class="code-property">PORT_NAMES</span> = {</span>
 <span class="code-line">  <span class="code-property">AI_CHAT</span>: <span class="code-string">'ai-chat'</span>,</span>
-<span class="code-line">  <span class="code-property">TTS</span>: <span class="code-string">'tts'</span>,</span>
-<span class="code-line">  <span class="code-property">TTS_DOWNLOAD</span>: <span class="code-string">'tts-download'</span>,</span>
 <span class="code-line">  <span class="code-property">SUGGEST_QUESTIONS</span>: <span class="code-string">'suggest-questions'</span>,</span>
 <span class="code-line">  <span class="code-property">PODCAST_LLM</span>: <span class="code-string">'podcast-llm'</span>,</span>
 <span class="code-line">  <span class="code-property">PODCAST_AUDIO</span>: <span class="code-string">'podcast-audio'</span>,</span>
@@ -992,8 +988,7 @@
             <div class="translation-lines">
               <p class="tl">整个扩展的端口名字，都住在这一个对象里。</p>
               <p class="tl">AI 问答这条线，暗号叫 'ai-chat'。</p>
-              <p class="tl">朗读是 'tts'，下载朗读是 'tts-download'。</p>
-              <p class="tl">推荐追问是 'suggest-questions'。</p>
+                            <p class="tl">推荐追问是 'suggest-questions'。</p>
               <p class="tl">播客的脚本和音频，各有各的暗号。</p>
               <p class="tl">深度批阅是 'annotation'。</p>
               <p class="tl">（注释）F7 沉浸式翻译：这一条是内容脚本和后台之间专用的。</p>
@@ -1003,20 +998,12 @@
           </div>
         </div>
 
-        <p>一共 8 条线，每条线的用途一眼就懂：</p>
+        <p>一共 6 条线，每条线的用途一眼就懂（朗读不在这张表里 —— 它不走端口，原因见模块 04）：</p>
 
         <div class="badge-list animate-in">
           <div class="badge-item">
             <code class="badge-code">ai-chat</code>
             <span class="badge-desc">问答：模型的主线对话，流式吐字走它</span>
-          </div>
-          <div class="badge-item">
-            <code class="badge-code">tts</code>
-            <span class="badge-desc">朗读：把答案念出来（文字转语音）</span>
-          </div>
-          <div class="badge-item">
-            <code class="badge-code">tts-download</code>
-            <span class="badge-desc">下载朗读：把整段朗读存成一个 mp3 文件</span>
           </div>
           <div class="badge-item">
             <code class="badge-code">suggest-questions</code>
@@ -1088,7 +1075,7 @@
               <p class="tl">（注释）结束原因如果是 length，意思是答案被输出上限截断了。</p>
               <p class="tl">（注释）web 只有联网搜索时才出现：搜索步骤、引用的来源、以及引用出现在哪。</p>
               <p class="tl">done：说完了。附带结束原因、用了多少 <span class="term" data-definition="token 是模型计费计长的单位，大致相当于一个词或一个汉字。答案越长、上下文越多，token 就越多。">token</span>、哪个模型、有没有联网。</p>
-              <p class="tl">error：出错了。可以带一句原始错误，也可以带一个错误码（比如 error.ttsError）。</p>
+              <p class="tl">error：出错了。可以带一句原始错误，也可以带一个错误码（比如 error.streamTimeout）。</p>
               <p class="tl">（注释）联网搜索：服务端的一次调用开始或结束，边流边转发，</p>
               <p class="tl">（注释）这样答案还没出来的时候，面板也能先把搜索过程显示出来。</p>
               <p class="tl">search_event：一条搜索进度。</p>
@@ -1524,7 +1511,7 @@
               <div class="arch-icon">🔍</div>
               <span>联网搜索</span>
             </div>
-            <div class="arch-component" data-desc="文字转语音。App ID + 访问密钥两件套，按字符计费。">
+            <div class="arch-component" data-desc="文字转语音。用一把 API Key 鉴权，按字符计费。">
               <div class="arch-icon">🔊</div>
               <span>火山引擎 TTS</span>
             </div>
@@ -1873,34 +1860,47 @@
 
       <!-- ══════════════════ SCREEN 6 ══════════════════ -->
       <section class="screen animate-in">
-        <h2 class="screen-heading">语音这一层：TTS 的两件套</h2>
+        <h2 class="screen-heading">语音这一层：面板自己接的一条电话线</h2>
 
-        <p>文字转语音走的是火山引擎的 TTS 服务：<strong>App ID + 访问密钥</strong>两件套，按字符计费。有意思的是这两件套和模型密钥不住在同一个抽屉 —— 模型服务地址跟账号走，<span class="term" data-definition="密钥住在本机抽屉里（storage.local），不会跟着账号同步到别的电脑；普通设置（地址、模型名）才放在跟账号走的抽屉里。">密钥</span>只留在本机。</p>
+        <p>文字转语音走的是火山引擎的「豆包语音合成 3.0」：用一把 <span class="term" data-definition="API Key 是服务商发给你的通行证，一串字符。谁拿到它，谁就能以你的名义调用、花钱。">API Key</span> 鉴权（只留在本机），按字符计费。有意思的是，这条线<strong>不经过后台 worker</strong>，是面板自己连的。</p>
+
+        <p>为什么？语音服务要求在「握手」时带一把钥匙，可浏览器的 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span> 不让代码自己加<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>。解法是一条「会话级规则」临时把钥匙塞进去 —— 但实测发现，Chrome 只认<span class="term" data-definition="页面（page）指侧边栏、设置页、标签页这类有界面的扩展页面；worker 是没有界面的后台。">页面</span>发起的连接，不认后台 worker 发起的。于是这条线搬进了面板，worker 不再插手。</p>
 
         <div class="translation-block animate-in">
           <div class="translation-code">
             <span class="translation-label">CODE</span>
             <pre><code>
-<span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">callTTS</span>(text: string, port: chrome.runtime.Port): Promise&lt;void&gt; {</span>
-<span class="code-line">  <span class="code-keyword">const</span> config = <span class="code-keyword">await</span> <span class="code-function">readSettings</span>([<span class="code-string">'ttsAppId'</span>, <span class="code-string">'ttsAccessKey'</span>, <span class="code-string">'ttsResourceId'</span>, <span class="code-string">'ttsSpeaker'</span>]);</span>
-<span class="code-line">  <span class="code-keyword">if</span> (!config.ttsAppId || !config.ttsAccessKey) { <span class="code-function">safePostMessage</span>(port, { type: <span class="code-string">'error'</span>, errorKey: <span class="code-string">'error.noTtsConfig'</span> }); <span class="code-keyword">return</span>; }</span>
-<span class="code-line"></span>
-<span class="code-line">    <span class="code-keyword">const</span> response = <span class="code-keyword">await</span> <span class="code-function">fetch</span>(<span class="code-string">'https://openspeech.bytedance.com/api/v3/tts/unidirectional/sse'</span>, {</span>
-<span class="code-line">      method: <span class="code-string">'POST'</span>, headers: { <span class="code-string">'Content-Type'</span>: <span class="code-string">'application/json'</span>, <span class="code-string">'X-Api-App-Id'</span>: config.ttsAppId, <span class="code-string">'X-Api-Access-Key'</span>: config.ttsAccessKey, <span class="code-string">'X-Api-Resource-Id'</span>: resourceId },</span>
-<span class="code-line">      body: <span class="code-function">JSON.stringify</span>({ user: { uid: <span class="code-string">'chrome-ext'</span> }, req_params: { text, speaker, audio_params: { format: TTS_AUDIO_PARAMS.format, sample_rate: TTS_AUDIO_PARAMS.sampleRate }, additions: <span class="code-string">'{"disable_markdown_filter":true}'</span> } }),</span>
-<span class="code-line">      signal: controller.signal,</span>
-<span class="code-line">    });</span>
-    </code></pre>
+<span class="code-line"><span class="code-keyword">export async function</span> <span class="code-function">synthesizeBatch</span>(</span>
+<span class="code-line">  <span class="code-property">config</span>: <span class="code-tag">TtsConfig</span>,</span>
+<span class="code-line">  <span class="code-property">text</span>: <span class="code-tag">string</span>,</span>
+<span class="code-line">  <span class="code-property">opts</span>: { <span class="code-property">mode</span>: <span class="code-tag">TtsMode</span>; <span class="code-property">onChunk</span>: (<span class="code-property">bytes</span>: <span class="code-tag">ArrayBuffer</span>) =&gt; <span class="code-tag">void</span>; <span class="code-property">signal</span>?: <span class="code-tag">AbortSignal</span> },</span>
+<span class="code-line">): <span class="code-tag">Promise</span>&lt;<span class="code-tag">void</span>&gt; {</span>
+<span class="code-line">  <span class="code-keyword">if</span> (<span class="code-property">opts</span>.<span class="code-property">signal</span>?.aborted) <span class="code-keyword">return</span>; <span class="code-comment">// stopped before anything was sent — not even a socket is opened</span></span>
+<span class="code-line">  <span class="code-keyword">try</span> {</span>
+<span class="code-line">    <span class="code-keyword">await</span> <span class="code-function">runBatch</span>(<span class="code-property">config</span>, <span class="code-property">text</span>, <span class="code-property">opts</span>);</span>
+<span class="code-line">  } <span class="code-keyword">catch</span> (e) {</span>
+<span class="code-line">    <span class="code-keyword">if</span> (!(e <span class="code-keyword">instanceof</span> <span class="code-tag">TtsError</span>) || !e.<span class="code-property">connectFailure</span>) <span class="code-keyword">throw</span> e;</span>
+<span class="code-line">    console.<span class="code-function">warn</span>(<span class="code-string">'[TTS] WebSocket unavailable, using the HTTP endpoint:'</span>, e.<span class="code-property">message</span>);</span>
+<span class="code-line">    <span class="code-keyword">await</span> <span class="code-function">synthesizeHttp</span>(<span class="code-property">config</span>, <span class="code-property">text</span>, <span class="code-property">opts</span>);</span>
+<span class="code-line">  }</span>
+<span class="code-line">}</span>
+            </code></pre>
           </div>
           <div class="translation-english">
             <span class="translation-label">PLAIN ENGLISH</span>
             <div class="translation-lines">
-              <p class="tl">读配置：App ID、访问密钥、资源 ID、音色。</p>
-              <p class="tl">两件套缺任何一个都不干，直接回一句「没配 TTS」给面板。</p>
-              <p class="tl">向火山引擎的 SSE 端点发请求 —— 服务端边合成边把音频一小段一小段送回来。</p>
-              <p class="tl"><span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>里带着三件套：App ID、访问密钥、资源 ID —— 服务端靠它们认人、认套餐。</p>
-              <p class="tl">请求体里是这次要念的文字、音色、音频格式和采样率（<span class="term" data-definition="采样率是声音每秒被记录多少次，单位 Hz —— 越高越接近原声，文件也越大。">采样率</span>）。</p>
-              <p class="tl">还有一个开关：别让服务端的 Markdown 过滤器动我们的标记。</p>
+              <p class="tl">合成一批（也就是一段）：交给它配置、要念的文字，和一个「每收到一块音频就调用」的回调。</p>
+              <p class="tl">配置 = API Key、音色、模型、语种。</p>
+              <p class="tl">text = 这一段要念的文字。</p>
+              <p class="tl">opts 里有三样：模式（朗读 / 下载）、回调、取消信号。</p>
+              <p class="tl">整批音频到齐，这件事才算完成。</p>
+              <p class="tl">已经有人喊停了？直接返回 —— 连接都不开。</p>
+              <p class="tl">先试正路：一条 WebSocket 长连接。</p>
+              <p class="tl">把这一批发出去，等音频一块块回来。</p>
+              <p class="tl">出错了。</p>
+              <p class="tl">如果不是「连接根本没建立起来」这类错（比如密钥不对、音色不存在），原样往上抛，让界面去提示。</p>
+              <p class="tl">只是连不上 WebSocket？记一行日志，换备用路。</p>
+              <p class="tl">备用路：同一个服务的 HTTP 接口，一段一个请求。</p>
             </div>
           </div>
         </div>
@@ -1910,17 +1910,25 @@
         <div class="flow-steps animate-in">
           <div class="flow-step">
             <div class="flow-step-num">1</div>
-            <p>面板把答案文本交给 worker</p>
+            <p>面板把答案切成段，一段一批发过去</p>
           </div>
           <div class="flow-arrow">→</div>
           <div class="flow-step">
             <div class="flow-step-num">2</div>
-            <p>worker 调 TTS 服务，音频一段段回来</p>
+            <p>同一条连接上依次合成，音频一块块回来</p>
           </div>
           <div class="flow-arrow">→</div>
           <div class="flow-step">
             <div class="flow-step-num">3</div>
             <p>音频进 IndexedDB 缓存，播放器接力播</p>
+          </div>
+        </div>
+
+        <div class="callout callout-info">
+          <div class="callout-icon">💡</div>
+          <div class="callout-content">
+            <strong class="callout-title">一段正好是一个完整音频</strong>
+            <p>服务端每收到一批（一段），就回一个带独立文件头的 mp3。所以「分段缓存、分段播放」这两样一行都不用改 —— 换的只是运送方式。</p>
           </div>
         </div>
       </section>
@@ -1929,7 +1937,7 @@
       <section class="screen animate-in">
         <h2 class="screen-heading">播客功能为什么需要一个本地小服务器？</h2>
 
-        <p>播客功能要跟火山引擎的 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span> 说话，但浏览器有个规矩：扩展不能给 WebSocket 的握手随意加自定义<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>。解法是一条「<strong>会话级规则</strong>」—— 临时给那个网址注入 <code>X-Api-*</code> 头，用完就删。</p>
+        <p>播客功能要跟火山引擎的 <span class="term" data-definition="WebSocket 是一条常开的双向管道：连上之后两边都能随时说话，不用一句一答。">WebSocket</span> 说话，但浏览器有个规矩：扩展不能给 WebSocket 的握手随意加自定义<span class="term" data-definition="请求头是附在请求上的小纸条：内容类型、身份凭证、期望的返回格式都写在这儿。">请求头</span>。解法是一条「<strong>会话级规则</strong>」—— 临时给那个网址注入 <code>X-Api-*</code> 头，用完就删。（2026-12 实测补充：Chrome 并不把这类规则作用到 <strong>worker</strong> 发起的 WebSocket 上，所以播客的「直连」目前实际总会回退到本地代理；朗读功能正是因此改成了由面板自己连线，见上一屏。）</p>
 
         <div class="translation-block animate-in">
           <div class="translation-code">
@@ -3398,7 +3406,7 @@
           </div>
         </div>
 
-        <p>这段注释值得单独说一句：这个扩展以前「合成失败」只在控制台里留一行字，用户那边毫无动静——于是没人知道 TTS 的 App ID 或密钥丢了。是后来补上了这条「把错误喊出来」的链路，才在一台只丢了 App ID 的机器上把它逮住。</p>
+        <p>这段注释值得单独说一句：这个扩展以前「合成失败」只在控制台里留一行字，用户那边毫无动静——于是没人知道 TTS 的密钥丢了（那时语音合成的配置还分成 App ID 和访问密钥两半，丢一半就哑）。是后来补上了这条「把错误喊出来」的链路，才在一台只丢了其中一半的机器上把它逮住。</p>
       </section>
 
       <!-- ─────────── SCREEN 7 ─────────── -->
@@ -3589,13 +3597,13 @@
 
           <div class="quiz-question-block"
                data-correct="option-a"
-               data-explanation-right="正是。语音合成用的是自己的一套 App ID + 访问密钥，而这两个东西住在不同的抽屉：App ID 在会跟着账号同步的 storage.sync，访问密钥在只留本机的 storage.local。换电脑时同步的跟着账号来了、密钥没来，于是变成「有 App ID、没密钥」。修法就是在新机器上重新填一次访问密钥。"
-               data-explanation-wrong="语音合成不共用模型 API 的那套密钥，它自己有一套 App ID + 访问密钥。关键在于：App ID 存在会跟着账号同步的 storage.sync，访问密钥存在只留本机的 storage.local。换机器只带走了前者，于是变成「有 App ID、没密钥」——两个密钥本来就不在一个抽屉里。">
-            <h3 class="quiz-question">用户换了一台电脑，语音功能提示「缺少配置」。最可能的原因是？</h3>
+               data-explanation-right="正是。朗读用的 API Key 是密钥，只留在本机的 storage.local，不会跟着账号同步；换电脑后普通设置同步过来了、密钥却没来，于是提示缺少配置。修法就是在新机器上重新填一次 API Key。"
+               data-explanation-wrong="朗读用的是自己的 API Key（不和模型 API 共用），而密钥只存在本机的 storage.local —— storage.sync 才是跟着账号走的那个抽屉。换电脑时普通设置同步过来了、密钥没来。在设置页重新填一次 API Key 就好。">
+            <h3 class="quiz-question">用户换了一台电脑，朗读功能提示「请先填写 API Key」。最可能的原因是？</h3>
             <div class="quiz-options">
               <button class="quiz-option" data-value="option-a" onclick="selectOption(this)">
                 <div class="quiz-option-radio"></div>
-                <span>TTS 的 App ID 存在 storage.sync（跟着账号走），访问密钥存在 storage.local（只在本机）——换机器只带走了前者</span>
+                <span>朗读用的 API Key 是密钥，只存在本机的 storage.local（不跟账号同步）——换机器后它没跟过来</span>
               </button>
               <button class="quiz-option" data-value="option-b" onclick="selectOption(this)">
                 <div class="quiz-option-radio"></div>

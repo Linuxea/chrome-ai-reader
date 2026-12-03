@@ -64,21 +64,26 @@ function allowed(audience: Audience, kind: SenderKind): boolean {
     if (!res.ok) throw new ProviderError(await errorMessage(res), res.status);
 ```
 
-### Snippet D — the TTS call with its secret headers (`src/background/sw-tts.ts:5-7` and `15-19`)
+### Snippet D — the TTS transport entry point (`src/panel/lib/tts/transport.ts`, `synthesizeBatch`) — verbatim
 
 ```ts
-export async function callTTS(text: string, port: chrome.runtime.Port): Promise<void> {
-  const config = await readSettings(['ttsAppId', 'ttsAccessKey', 'ttsResourceId', 'ttsSpeaker']);
-  if (!config.ttsAppId || !config.ttsAccessKey) { safePostMessage(port, { type: 'error', errorKey: 'error.noTtsConfig' }); return; }
+export async function synthesizeBatch(
+  config: TtsConfig,
+  text: string,
+  opts: { mode: TtsMode; onChunk: (bytes: ArrayBuffer) => void; signal?: AbortSignal },
+): Promise<void> {
+  if (opts.signal?.aborted) return; // stopped before anything was sent — not even a socket is opened
+  try {
+    await runBatch(config, text, opts);
+  } catch (e) {
+    if (!(e instanceof TtsError) || !e.connectFailure) throw e;
+    console.warn('[TTS] WebSocket unavailable, using the HTTP endpoint:', e.message);
+    await synthesizeHttp(config, text, opts);
+  }
+}
 ```
 
-```ts
-    const response = await fetch('https://openspeech.bytedance.com/api/v3/tts/unidirectional/sse', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Api-App-Id': config.ttsAppId, 'X-Api-Access-Key': config.ttsAccessKey, 'X-Api-Resource-Id': resourceId },
-      body: JSON.stringify({ user: { uid: 'chrome-ext' }, req_params: { text, speaker, audio_params: { format: TTS_AUDIO_PARAMS.format, sample_rate: TTS_AUDIO_PARAMS.sampleRate }, additions: '{"disable_markdown_filter":true}' } }),
-      signal: controller.signal,
-    });
-```
+- Screen「语音这一层：面板自己接的一条电话线」：豆包语音合成 3.0，一把 API Key（只存本机），按字符计费。这条线**不经过 worker**：服务要在握手时带钥匙，而浏览器 WebSocket 不能自己加请求头，只能靠「会话级规则」临时注入 —— 实测 Chrome 只认**页面**发起的连接、不认 worker 发起的，所以合成搬进了面板。一段 = 一批，每批回一个带独立文件头的 mp3，所以分段缓存 / 分段播放不用改。流程：面板切段逐批发送 → 同一条连接依次合成、音频一块块回来 → 进 IndexedDB 缓存、播放器接力播。
 
 ### Snippet E — the web search tool declaration (`src/background/providers/openai.ts:36-56`)
 
@@ -142,7 +147,7 @@ function upgrade(db: IDBDatabase): void {
    - `arch-zone-external` label "外部服务（花钱的地方）":
      - 模型 API — desc: "DeepSeek（默认）/ OpenAI 兼容的任何服务（Ollama、vLLM、Ark）/ Anthropic Claude。答一句话算一句话的钱。"
      - 联网搜索 — desc: "不是独立服务 —— 是 DeepSeek 服务端自带的一个工具。声明它，模型自己决定要不要用。"
-     - 火山引擎 TTS — desc: "文字转语音。App ID + 访问密钥两件套，按字符计费。"
+     - 火山引擎 TTS — desc: "文字转语音。用一把 API Key 鉴权，按字符计费。"
      - 本地代理 — desc: "你自己机器上跑的一个小 Node 服务，只为播客功能存在。127.0.0.1:3456，只听本机。"
    - `arch-zone-browser` label "你自己机器上的数据":
      - storage.sync / storage.local / storage.session — desc: "三个不同的抽屉：跟账号走的、只在本机的、关掉浏览器就消失的。"
