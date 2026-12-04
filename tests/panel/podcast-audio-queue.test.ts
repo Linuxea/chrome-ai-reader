@@ -108,7 +108,7 @@ describe('OrderedChunkQueue — ordered delivery to MSE', () => {
   it('holds chunks while the sink cannot accept (pre-sourceopen window) and drains once ready', () => {
     const { sink, appended } = makeControlledSink();
     let ready = false;
-    const q = new OrderedChunkQueue(sink, 50, () => ready);
+    const q = new OrderedChunkQueue(sink, () => ready);
 
     q.push(new ArrayBuffer(1));
     q.push(new ArrayBuffer(2));
@@ -124,21 +124,52 @@ describe('OrderedChunkQueue — ordered delivery to MSE', () => {
     expect(appended).toHaveLength(2);
   });
 
-  it('drops the OLDEST chunk when the cap is hit (streaming backpressure)', () => {
+  it('never drops: a burst far larger than the old 50-slot cap is appended whole, in order', () => {
     const { sink, appended } = makeControlledSink();
-    const q = new OrderedChunkQueue(sink, 2);
-    q.push(new ArrayBuffer(1)); // in flight with the sink
-    q.push(new ArrayBuffer(2)); // queued
-    q.push(new ArrayBuffer(3)); // queued — queue now at the cap (2)
-    q.push(new ArrayBuffer(4)); // cap hit: the OLDEST queued chunk (#2) drops
-    expect(q.length).toBe(2);
-    expect(q.pending.map(c => c.byteLength)).toEqual([3, 4]);
+    const q = new OrderedChunkQueue(sink);
+    const chunks = Array.from({ length: 500 }, () => new ArrayBuffer(1));
+    // One append in flight, the whole burst behind it — what a single network
+    // read looks like once the worker has relayed it as port messages.
+    chunks.forEach(c => q.push(c));
+    expect(appended).toHaveLength(1);
+    expect(q.length).toBe(499);
+    expect(q.pending).toEqual(chunks.slice(1));
+
+    for (let i = 1; i < chunks.length; i++) {
+      sink.finish();
+      q.notifyAppendEnd();
+    }
+    expect(appended).toEqual(chunks);
+    expect(q.length).toBe(0);
+    expect(q.idle).toBe(false); // the last chunk is still in flight
+    sink.finish();
+    q.notifyAppendEnd();
+    expect(q.idle).toBe(true);
+  });
+
+  it('whenIdle resolves once nothing is queued or in flight — not before', async () => {
+    const { sink } = makeControlledSink();
+    let ready = false;
+    const q = new OrderedChunkQueue(sink, () => ready);
+    expect(q.idle).toBe(true);
+    await q.whenIdle(); // already idle
+
+    q.push(new ArrayBuffer(1)); // held: the sink cannot accept yet
+    expect(q.idle).toBe(false);
+    const settled = vi.fn();
+    void q.whenIdle().then(settled);
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+
+    ready = true;
+    q.pump(); // in flight
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
 
     sink.finish();
     q.notifyAppendEnd();
-    // The surviving queued chunks are the NEWEST two.
-    expect(appended[1].byteLength).toBe(3);
-    expect(q.length).toBe(1);
+    await vi.waitFor(() => expect(settled).toHaveBeenCalledTimes(1));
+    expect(q.idle).toBe(true);
   });
 
   it('a synchronously throwing sink loses that chunk but keeps flowing', () => {
@@ -157,5 +188,31 @@ describe('OrderedChunkQueue — ordered delivery to MSE', () => {
     expect(q.pending).toHaveLength(0);
     q.notifyAppendEnd();
     expect(calls).toBe(2);
+  });
+
+  it('a throw does not stall the chunks already queued behind it', () => {
+    const accepted: number[] = [];
+    let failNext = false;
+    const q = new OrderedChunkQueue({
+      append: (chunk) => {
+        if (failNext) {
+          failNext = false;
+          throw new Error('appendBuffer failed');
+        }
+        accepted.push(chunk.byteLength);
+      },
+    });
+    q.push(new ArrayBuffer(1)); // in flight
+    q.push(new ArrayBuffer(2));
+    q.push(new ArrayBuffer(3)); // queued behind #2
+
+    failNext = true; // #2 is lost when it goes out — #3 must still follow
+    q.notifyAppendEnd();
+    expect(accepted).toEqual([1, 3]);
+    expect(q.pending).toHaveLength(0);
+    expect(q.appending).toBe(true);
+
+    q.notifyAppendEnd();
+    expect(q.idle).toBe(true);
   });
 });

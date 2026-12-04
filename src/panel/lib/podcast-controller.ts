@@ -57,7 +57,6 @@ const SPEAKER_MAP: Record<string, string> = {
   'B': 'zh_female_mizaitongxue_v2_saturn_bigtts',
 };
 const DEFAULT_SPEAKER = 'zh_female_mizaitongxue_v2_saturn_bigtts';
-const MAX_CHUNK_QUEUE_SIZE = 50;
 
 // --- pure helpers (exported for tests) ----------------------------------------
 
@@ -153,31 +152,36 @@ export interface ChunkSink {
  * FIFO queue feeding a SourceBuffer: at most one append in flight, next
  * chunk pumped on `notifyAppendEnd()` (the sourcebuffer's `updateend`).
  * Chunks may arrive faster than the sink accepts them — order is still
- * delivery order. Capped: the OLDEST chunk is dropped when full (streaming
- * must not balloon memory), matching the legacy queue. `canAccept` gates
- * the pre-`sourceopen` window: chunks are held (not lost) until the
- * SourceBuffer exists.
+ * delivery order, and NOTHING is dropped. (It used to be capped at 50 with
+ * the oldest chunk dropped. The worker relays a whole network read as a
+ * burst of port messages, so a burst of a few hundred chunks overflowed it:
+ * measured 2026-12-04 in a real browser, one 469-chunk burst lost 40% of
+ * the audio. Memory is no reason for a cap — the controller keeps a copy of
+ * every chunk for the download anyway, so the queue is at most the
+ * not-yet-appended part of what is held already.)
+ * `canAccept` gates the pre-`sourceopen` window: chunks are held until the
+ * SourceBuffer exists. `whenIdle()` resolves at the next moment with nothing
+ * queued and nothing in flight — the only point where the stream may be
+ * ended.
  */
 export class OrderedChunkQueue {
   private _queue: ArrayBuffer[] = [];
   private _appending = false;
+  private _idleWaiters: (() => void)[] = [];
 
   constructor(
     private readonly _sink: ChunkSink,
-    private readonly _max = MAX_CHUNK_QUEUE_SIZE,
     private readonly _canAccept: () => boolean = () => true,
   ) {}
 
   get length(): number { return this._queue.length; }
   get appending(): boolean { return this._appending; }
+  /** Nothing queued and nothing in flight. */
+  get idle(): boolean { return !this._appending && this._queue.length === 0; }
   /** Snapshot of the not-yet-appended chunks (tests). */
   get pending(): ArrayBuffer[] { return this._queue.slice(); }
 
   push(chunk: ArrayBuffer): void {
-    if (this._queue.length >= this._max) {
-      console.warn('[Podcast] Queue full, dropping oldest chunk');
-      this._queue.shift();
-    }
     this._queue.push(chunk);
     this.pump();
   }
@@ -188,18 +192,30 @@ export class OrderedChunkQueue {
     this.pump();
   }
 
+  /** Resolves once the queue is idle — right away when it already is. */
+  whenIdle(): Promise<void> {
+    if (this.idle) return Promise.resolve();
+    return new Promise(resolve => { this._idleWaiters.push(resolve); });
+  }
+
   pump(): void {
-    if (this._appending || this._queue.length === 0) return;
-    if (!this._canAccept()) return;
-    this._appending = true;
-    const chunk = this._queue.shift()!;
-    try {
-      this._sink.append(chunk);
-    } catch (e) {
-      // Synchronous throw: the chunk is lost (already shifted) exactly like
-      // the legacy queue, but the queue must keep flowing.
-      console.error('[Podcast] appendBuffer error:', e);
-      this._appending = false;
+    // A loop: a sink that throws must not stall the chunks queued behind the
+    // lost one (waiting for the next push did), and a queue can be long.
+    while (!this._appending && this._queue.length > 0 && this._canAccept()) {
+      const chunk = this._queue.shift()!;
+      try {
+        this._sink.append(chunk);
+        this._appending = true;
+      } catch (e) {
+        // Synchronous throw: the chunk is lost (already shifted), the rest
+        // keeps flowing.
+        console.error('[Podcast] appendBuffer error:', e);
+      }
+    }
+    if (this.idle && this._idleWaiters.length > 0) {
+      const waiters = this._idleWaiters;
+      this._idleWaiters = [];
+      for (const w of waiters) w();
     }
   }
 }
@@ -212,6 +228,14 @@ let audioEl: HTMLAudioElement | null = null;
 let mediaSource: MediaSource | null = null;
 let sourceBuffer: SourceBuffer | null = null;
 let chunkQueue: OrderedChunkQueue | null = null;
+/**
+ * True from opening the audio port until its session is settled (`done`,
+ * `error`, a teardown). In between, the port going away means the worker's
+ * end died mid-synthesis. (`isNowPlayingGenerating()` cannot tell: the
+ * status turns "playing" with the FIRST chunk, long before synthesis is
+ * over — so that guard made the disconnect handling dead code.)
+ */
+let audioSessionOpen = false;
 /** Every received chunk (copies) — the download payload, kept across a
  *  graceful TTS stop so replay/download still work. */
 let audioChunks: ArrayBuffer[] = [];
@@ -273,6 +297,7 @@ function teardownAudio(): void {
   safePortDisconnect(audioPort);
   audioPort = null;
   chunkQueue = null;
+  audioSessionOpen = false;
   audioChunks = [];
   podcastTitle = '';
   playPromise = null;
@@ -292,7 +317,6 @@ function initPlayback(): void {
         sourceBuffer.appendBuffer(chunk);
       },
     },
-    MAX_CHUNK_QUEUE_SIZE,
     () => sourceBuffer != null,
   );
   ms.addEventListener('sourceopen', () => {
@@ -324,8 +348,30 @@ function initPlayback(): void {
   setStatus('playing');
 }
 
+/**
+ * End the stream once every received chunk is in the SourceBuffer. `done`
+ * follows the last chunk in the same burst as a rule, so the queue is rarely
+ * empty when it arrives — and ending right there never works. With an
+ * append in flight `endOfStream()` throws (swallowed by safeEndOfStream;
+ * the stream then never ends and the duration stays infinite, so no
+ * seeking); otherwise the queued appends that follow REOPEN the stream.
+ * Either way `ended` never fires and the card stays on "playing" (measured
+ * 2026-12-04 in a real browser). Torn down meanwhile (stop, a new session)
+ * → there is nothing left to end.
+ */
+function endStreamWhenDrained(): void {
+  const ms = mediaSource;
+  const queue = chunkQueue;
+  const end = (): void => {
+    if (mediaSource !== ms || chunkQueue !== queue) return;
+    safeEndOfStream(ms);
+  };
+  if (queue && !queue.idle) void queue.whenIdle().then(end);
+  else end();
+}
+
 function finishAudio(): void {
-  safeEndOfStream(mediaSource);
+  endStreamWhenDrained();
   if (audioEl && audioEl.ended) setStatus('done');
   resetPodcastState();
 }
@@ -448,6 +494,7 @@ async function generateAudio(rounds: NlpRound[]): Promise<void> {
   if (cancelled) return;
   teardownAudio();
   audioPort = openPodcastAudioPort();
+  audioSessionOpen = true;
   audioPort.postMessage({
     type: 'generate',
     nlpTexts: rounds.map(r => ({ speaker: r.speaker, text: r.text })),
@@ -475,22 +522,26 @@ async function generateAudio(rounds: NlpRound[]): Promise<void> {
       }
       store().setRoundTimings(timings);
     } else if (msg.type === 'done') {
+      audioSessionOpen = false;
       finishAudio();
     } else if (msg.type === 'error') {
+      audioSessionOpen = false;
       setStatus('error', msg.errorKey ? t(msg.errorKey) : (msg.error || t('podcast.audioError')));
       resetPodcastState();
     }
   });
   audioPort.onDisconnect.addListener(() => {
-    if (cancelled) return;
-    if (isNowPlayingGenerating()) {
-      if (audioEl && mediaSource) {
-        safeEndOfStream(mediaSource);
-        resetPodcastState();
-      } else {
-        setStatus('error', t('podcast.audioError'));
-        resetPodcastState();
-      }
+    // Only the worker's end going away MID-session means something; after
+    // `done` the port just sits there until the worker is unloaded.
+    if (cancelled || !audioSessionOpen) return;
+    audioSessionOpen = false;
+    if (audioEl && mediaSource) {
+      // Synthesis was cut short: keep what arrived — the stream ends once it is in.
+      endStreamWhenDrained();
+      resetPodcastState();
+    } else {
+      setStatus('error', t('podcast.audioError'));
+      resetPodcastState();
     }
   });
 }

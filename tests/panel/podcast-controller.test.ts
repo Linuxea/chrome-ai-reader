@@ -307,6 +307,64 @@ describe('podcast-controller — click flow', () => {
     await p2;
     expect(portsNamed('podcast-llm')).toHaveLength(1);
   });
+
+  it('ends the stream only once every chunk is in the buffer (done arrives while chunks are still queued)', async () => {
+    await driveToAudioPhase();
+    const audioPort = portNamed('podcast-audio')!;
+    audioPort.emit({ type: 'audio_chunk', data: btoa('chunk-one') });
+    await vi.waitFor(() => expect(usePodcastStore.getState().nowPlaying?.status).toBe('playing'));
+    const ms = FakeMediaSource.instances[FakeMediaSource.instances.length - 1]!;
+    const sb = ms.sourceBuffers[0]!;
+    await vi.waitFor(() => expect(sb.received).toHaveLength(1)); // chunk one in flight
+
+    // A burst queued behind that append, `done` right after the last one —
+    // the way the worker relays a network read.
+    for (let i = 0; i < 80; i++) audioPort.emit({ type: 'audio_chunk', data: btoa(`burst-${i}`) });
+    audioPort.emit({ type: 'done' });
+
+    expect(core.getStateForTab(42)?.isPodcastGenerating).toBe(false); // synthesis is over…
+    expect(ms.ended).toBe(false); // …but ending under a full queue never works
+
+    for (let i = 0; i < 81; i++) sb.fire('updateend'); // one per append
+    await vi.waitFor(() => expect(ms.ended).toBe(true));
+    expect(sb.received).toHaveLength(81); // nothing was dropped
+    expect(new TextDecoder().decode(new Uint8Array(sb.received[80]!))).toBe('burst-79');
+  });
+
+  it('the worker dying mid-synthesis ends the stream with the chunks that arrived', async () => {
+    await driveToAudioPhase();
+    const audioPort = portNamed('podcast-audio')!;
+    audioPort.emit({ type: 'audio_chunk', data: btoa('chunk-one') });
+    await vi.waitFor(() => expect(usePodcastStore.getState().nowPlaying?.status).toBe('playing'));
+    const ms = FakeMediaSource.instances[FakeMediaSource.instances.length - 1]!;
+    const sb = ms.sourceBuffers[0]!;
+    await vi.waitFor(() => expect(sb.received).toHaveLength(1));
+    audioPort.emit({ type: 'audio_chunk', data: btoa('chunk-two') });
+
+    // The status is already "playing" (first chunk) while synthesis is not over.
+    audioPort.fireDisconnect();
+    expect(core.getStateForTab(42)?.isPodcastGenerating).toBe(false);
+    expect(usePodcastStore.getState().nowPlaying?.status).toBe('playing');
+    expect(ms.ended).toBe(false); // chunk two is still queued
+
+    sb.fire('updateend'); // chunk one completes → chunk two goes out
+    expect(sb.received).toHaveLength(2);
+    expect(ms.ended).toBe(false);
+    sb.fire('updateend'); // chunk two completes → idle → the stream ends
+    await vi.waitFor(() => expect(ms.ended).toBe(true));
+  });
+
+  it('a worker disconnect after `done` changes nothing', async () => {
+    await driveToPlaying(); // one chunk, appended, stream idle
+    const ms = FakeMediaSource.instances[FakeMediaSource.instances.length - 1]!;
+    portNamed('podcast-audio')!.emit({ type: 'done' });
+    await vi.waitFor(() => expect(ms.ended).toBe(true));
+
+    portNamed('podcast-audio')!.fireDisconnect(); // the worker was unloaded later
+    expect(usePodcastStore.getState().nowPlaying?.status).toBe('playing');
+    expect(usePodcastStore.getState().hasAudio).toBe(true);
+    expect(core.getStateForTab(42)?.isPodcastGenerating).toBe(false);
+  });
 });
 
 describe('podcast-controller — TTS mutual exclusion', () => {
