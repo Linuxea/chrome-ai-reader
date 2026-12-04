@@ -24,14 +24,14 @@ interface TTSStore extends TTSPlaybackView {
   _set: (patch: Partial<TTSPlaybackView>) => void;
 }
 
-export const useTTSStore = create<TTSStore>()(set => ({
+export const useTTSStore = create<TTSStore>()((set) => ({
   playing: false,
   audioStarted: false,
   origin: { tabId: null, msgId: null },
   progress: null,
   rate: 1,
   downloading: null,
-  _set: patch => set(patch),
+  _set: (patch) => set(patch),
 }));
 
 export function setTTSView(patch: Partial<TTSPlaybackView>): void {
@@ -39,7 +39,12 @@ export function setTTSView(patch: Partial<TTSPlaybackView>): void {
 }
 
 /** True when THIS message's TTS button should show the loading/playing state. */
-export function ttsActiveFor(playing: boolean, origin: TTSOrigin, tabId: number | null, msgId: string | null): 'playing' | 'loading' | null {
+export function ttsActiveFor(
+  playing: boolean,
+  origin: TTSOrigin,
+  tabId: number | null,
+  msgId: string | null
+): 'playing' | 'loading' | null {
   if (!playing) return null;
   if (origin.tabId !== tabId || origin.msgId !== msgId || !msgId) return null;
   return 'playing';

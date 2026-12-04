@@ -15,16 +15,16 @@ const THEMES: { id: string; color: string; labelKey: string }[] = [
 ];
 
 export function AppearanceSection() {
-  useSettingsStore(s => s.lang);
-  const themeName = useSettingsStore(s => s.themeName);
-  const lang = useSettingsStore(s => s.lang);
-  const setThemeName = useSettingsStore(s => s.setThemeName);
-  const setLang = useSettingsStore(s => s.setLang);
+  useSettingsStore((s) => s.lang);
+  const themeName = useSettingsStore((s) => s.themeName);
+  const lang = useSettingsStore((s) => s.lang);
+  const setThemeName = useSettingsStore((s) => s.setThemeName);
+  const setLang = useSettingsStore((s) => s.setLang);
 
   return (
     <SectionCard title={t('settings.theme')}>
       <div className="theme-picker" role="radiogroup" aria-label={t('settings.theme')}>
-        {THEMES.map(theme => (
+        {THEMES.map((theme) => (
           <button
             key={theme.id}
             type="button"
@@ -45,12 +45,7 @@ export function AppearanceSection() {
         <label className="field-label" htmlFor="languageSelect">
           <span>{t('settings.language')}</span>
         </label>
-        <select
-          id="languageSelect"
-          className="field-input"
-          value={lang}
-          onChange={e => setLang(e.target.value)}
-        >
+        <select id="languageSelect" className="field-input" value={lang} onChange={(e) => setLang(e.target.value)}>
           <option value="zh">{t('settings.language.zh')}</option>
           <option value="en">{t('settings.language.en')}</option>
         </select>

@@ -51,16 +51,21 @@ export function withWebSearch(messages: WireMessage[], web: ChatRequest['webSear
   let head = 0;
   while (head < out.length && out[head].role === 'system') head++;
   out.splice(head, 0, { role: 'system', content: web.rule });
-  if (out[out.length - 1]?.role === 'user') out.splice(out.length - 1, 0, { role: 'latest_reminder', content: web.reminder });
+  if (out[out.length - 1]?.role === 'user')
+    out.splice(out.length - 1, 0, { role: 'latest_reminder', content: web.reminder });
   return out;
 }
 
 function mapFinish(reason: string | null | undefined): FinishReason {
   switch (reason) {
-    case 'stop': return 'stop';
-    case 'length': return 'length';
-    case 'content_filter': return 'refusal';
-    default: return 'other';
+    case 'stop':
+      return 'stop';
+    case 'length':
+      return 'length';
+    case 'content_filter':
+      return 'refusal';
+    default:
+      return 'other';
   }
 }
 
@@ -95,7 +100,7 @@ async function request(config: ProviderConfig, body: Record<string, unknown>, si
 }
 
 async function errorMessage(res: Response): Promise<string> {
-  const data = await res.json().catch(() => ({})) as { error?: { message?: string } | string };
+  const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } | string };
   const msg = typeof data.error === 'string' ? data.error : data.error?.message;
   return msg || `API request failed (${res.status})`;
 }
@@ -118,8 +123,14 @@ export const openaiProvider: ChatProvider = {
         stream: true,
         temperature: req.temperature ?? 0.7,
       };
-      if (req.jsonMode && !hasCapabilityIssue(key, 'jsonMode')) { body.response_format = { type: 'json_object' }; sent.push('jsonMode'); }
-      if (!hasCapabilityIssue(key, 'streamUsage')) { body.stream_options = { include_usage: true }; sent.push('streamUsage'); }
+      if (req.jsonMode && !hasCapabilityIssue(key, 'jsonMode')) {
+        body.response_format = { type: 'json_object' };
+        sent.push('jsonMode');
+      }
+      if (!hasCapabilityIssue(key, 'streamUsage')) {
+        body.stream_options = { include_usage: true };
+        sent.push('streamUsage');
+      }
       // F15: declaring the web tool lets the model search; it does not make
       // it search. Nothing else changes: `temperature` and the sampling
       // params are simply ignored while it is declared.
@@ -150,7 +161,10 @@ export const openaiProvider: ChatProvider = {
     let web: WebResult | undefined;
 
     const handle = function* (data: string): Generator<ChatDelta> {
-      if (data === '[DONE]') { sawDone = true; return; }
+      if (data === '[DONE]') {
+        sawDone = true;
+        return;
+      }
       let json: ChunkJSON;
       try {
         json = JSON.parse(data) as ChunkJSON;
@@ -161,7 +175,8 @@ export const openaiProvider: ChatProvider = {
         return;
       }
       // Some providers report failures mid-stream as a data payload.
-      if (json.error) throw new ProviderError(typeof json.error === 'string' ? json.error : json.error.message || 'Stream error');
+      if (json.error)
+        throw new ProviderError(typeof json.error === 'string' ? json.error : json.error.message || 'Stream error');
       if (json.usage && (json.usage.prompt_tokens != null || json.usage.completion_tokens != null)) {
         usage = { inputTokens: json.usage.prompt_tokens ?? 0, outputTokens: json.usage.completion_tokens ?? 0 };
       }

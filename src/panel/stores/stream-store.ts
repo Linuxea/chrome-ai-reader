@@ -84,37 +84,40 @@ interface StreamStore {
   clear: (tabId: number) => void;
 }
 
-export const useStreamStore = create<StreamStore>()(set => ({
+export const useStreamStore = create<StreamStore>()((set) => ({
   streams: {},
 
-  start: tabId => {
+  start: (tabId) => {
     const assistantId = genId();
-    set(s => ({
-      streams: { ...s.streams, [tabId]: { tabId, assistantId, thinking: '', answer: '', webSteps: [], status: 'streaming' } },
+    set((s) => ({
+      streams: {
+        ...s.streams,
+        [tabId]: { tabId, assistantId, thinking: '', answer: '', webSteps: [], status: 'streaming' },
+      },
     }));
     return assistantId;
   },
 
   appendThinking: (tabId, text) =>
-    set(s => {
+    set((s) => {
       const cur = s.streams[tabId];
       if (!cur || cur.status !== 'streaming') return s;
       return { streams: { ...s.streams, [tabId]: { ...cur, thinking: cur.thinking + text } } };
     }),
 
   appendAnswer: (tabId, text) =>
-    set(s => {
+    set((s) => {
       const cur = s.streams[tabId];
       if (!cur || cur.status !== 'streaming') return s;
       return { streams: { ...s.streams, [tabId]: { ...cur, answer: cur.answer + text } } };
     }),
 
   addSearchEvent: (tabId, event) =>
-    set(s => {
+    set((s) => {
       const cur = s.streams[tabId];
       if (!cur || cur.status !== 'streaming') return s;
       const steps = cur.webSteps.slice();
-      const at = steps.findIndex(step => step.id === event.call.id);
+      const at = steps.findIndex((step) => step.id === event.call.id);
       if (event.type === 'call_started') {
         if (at !== -1) return s;
         const { id, kind, action } = event.call;
@@ -122,46 +125,58 @@ export const useStreamStore = create<StreamStore>()(set => ({
       } else {
         if (at === -1) return s;
         const { status, sources, page, error } = event.call;
-        steps[at] = { ...steps[at]!, status, ...(sources ? { sources } : {}), ...(page ? { page } : {}), ...(error ? { error } : {}) };
+        steps[at] = {
+          ...steps[at]!,
+          status,
+          ...(sources ? { sources } : {}),
+          ...(page ? { page } : {}),
+          ...(error ? { error } : {}),
+        };
       }
       return { streams: { ...s.streams, [tabId]: { ...cur, webSteps: steps } } };
     }),
 
-  restart: tabId =>
-    set(s => {
+  restart: (tabId) =>
+    set((s) => {
       const cur = s.streams[tabId];
       if (!cur || cur.status !== 'streaming') return s;
       return { streams: { ...s.streams, [tabId]: { ...cur, thinking: '', answer: '', webSteps: [] } } };
     }),
 
   finish: (tabId, outcome) =>
-    set(s => {
+    set((s) => {
       const cur = s.streams[tabId];
       if (!cur || cur.status !== 'streaming') return s;
       return {
         streams: {
           ...s.streams,
-          [tabId]: { ...cur, status: 'done', finishReason: outcome.finishReason, usage: outcome.usage, model: outcome.model },
+          [tabId]: {
+            ...cur,
+            status: 'done',
+            finishReason: outcome.finishReason,
+            usage: outcome.usage,
+            model: outcome.model,
+          },
         },
       };
     }),
 
   fail: (tabId, error, failedUserMessage, errorKey) =>
-    set(s => {
+    set((s) => {
       const cur = s.streams[tabId];
       if (!cur || cur.status !== 'streaming') return s;
       return { streams: { ...s.streams, [tabId]: { ...cur, status: 'error', error, errorKey, failedUserMessage } } };
     }),
 
   abort: (tabId, note, failedUserMessage) =>
-    set(s => {
+    set((s) => {
       const cur = s.streams[tabId];
       if (!cur || cur.status !== 'streaming') return s;
       return { streams: { ...s.streams, [tabId]: { ...cur, status: 'aborted', note, failedUserMessage } } };
     }),
 
-  clear: tabId =>
-    set(s => {
+  clear: (tabId) =>
+    set((s) => {
       if (!(tabId in s.streams)) return s;
       const streams = { ...s.streams };
       delete streams[tabId];

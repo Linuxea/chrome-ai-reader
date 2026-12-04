@@ -44,7 +44,8 @@ function positionAt(index: TextIndex, offset: number): { node: Text; offset: num
   let hi = index.nodes.length - 1;
   while (lo < hi) {
     const mid = (lo + hi + 1) >> 1;
-    if (index.nodes[mid].start <= offset) lo = mid; else hi = mid - 1;
+    if (index.nodes[mid].start <= offset) lo = mid;
+    else hi = mid - 1;
   }
   const entry = index.nodes[lo];
   if (!entry) return null;
@@ -100,7 +101,10 @@ export function paintHighlights(items: Highlight[]): number {
   if (!reg || !HighlightCtor) return 0; // browser without the Custom Highlight API
   const index = buildTextIndex();
   const ranges = items.map((h) => rangeFromSelector(h, index)).filter((r): r is Range => r !== null);
-  if (!ranges.length) { reg.delete(HIGHLIGHT_NAME); return 0; }
+  if (!ranges.length) {
+    reg.delete(HIGHLIGHT_NAME);
+    return 0;
+  }
   ensureStyle();
   reg.set(HIGHLIGHT_NAME, new HighlightCtor(...ranges));
   return ranges.length;
@@ -116,7 +120,10 @@ function send<T>(msg: Record<string, unknown>): Promise<T | undefined> {
 
 /** Load this page's stored highlights and paint them. */
 export async function restoreHighlights(): Promise<number> {
-  const res = await send<{ success?: boolean; highlights?: Highlight[] }>({ action: 'highlights:list', pageUrl: location.href });
+  const res = await send<{ success?: boolean; highlights?: Highlight[] }>({
+    action: 'highlights:list',
+    pageUrl: location.href,
+  });
   return res?.success ? paintHighlights(res.highlights ?? []) : 0;
 }
 
@@ -125,9 +132,13 @@ export async function highlightSelection(note = ''): Promise<Highlight | null> {
   const sel = selectorFromSelection();
   if (!sel) return null;
   const res = await send<{ success?: boolean; highlight?: Highlight }>({
-    action: 'highlights:add', ...sel, note, pageUrl: location.href, title: document.title,
+    action: 'highlights:add',
+    ...sel,
+    note,
+    pageUrl: location.href,
+    title: document.title,
   });
   window.getSelection()?.removeAllRanges();
   await restoreHighlights();
-  return res?.success ? res.highlight ?? null : null;
+  return res?.success ? (res.highlight ?? null) : null;
 }

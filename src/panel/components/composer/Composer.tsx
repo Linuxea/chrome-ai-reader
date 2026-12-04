@@ -9,8 +9,16 @@ import { isFullscreenSurface } from '@/panel/lib/surface';
 import { readImageFiles, imagesFromTransfer } from '@/panel/lib/images';
 import { readSettings, onSettingsChange, COMPOSER_TOOL_IDS, type ComposerToolId } from '@/platform/settings';
 import {
-  ImagePreviewBar, QuotePreview, TabChipBar, SendButton, UploadButton, CaptureButton,
-  FullPageCaptureButton, TabPickerButton, MoreToolsMenu, WebSearchButton,
+  ImagePreviewBar,
+  QuotePreview,
+  TabChipBar,
+  SendButton,
+  UploadButton,
+  CaptureButton,
+  FullPageCaptureButton,
+  TabPickerButton,
+  MoreToolsMenu,
+  WebSearchButton,
 } from './ComposerParts';
 import { CommandPopup, commandMatchesCount } from './CommandPopup';
 import { TabPicker } from './TabPicker';
@@ -22,16 +30,16 @@ import { t } from '@/shared/i18n.js';
  * generation runs the send button becomes Stop.
  */
 export function Composer() {
-  const draftText = useComposerStore(s => s.draftText);
-  const setDraftText = useComposerStore(s => s.setDraftText);
-  const addImages = useComposerStore(s => s.addImages);
+  const draftText = useComposerStore((s) => s.draftText);
+  const setDraftText = useComposerStore((s) => s.setDraftText);
+  const addImages = useComposerStore((s) => s.addImages);
   // Mirror of submit()'s free-text guard: text OR attachments make a message.
-  const canSend = useComposerStore(s => s.draftText.trim().length > 0 || s.images.length > 0 || s.tabs.length > 0);
-  const isGenerating = useTabsStore(s => s.isGenerating);
-  const activeTabId = useTabsStore(s => s.activeTabId);
+  const canSend = useComposerStore((s) => s.draftText.trim().length > 0 || s.images.length > 0 || s.tabs.length > 0);
+  const isGenerating = useTabsStore((s) => s.isGenerating);
+  const activeTabId = useTabsStore((s) => s.activeTabId);
   const tabState = useActiveTabState();
   const quote = tabState?.selectedText ?? '';
-  const popup = useUIStore(s => s.commandPopup);
+  const popup = useUIStore((s) => s.commandPopup);
   const [tabPickerOpen, setTabPickerOpen] = useState(false);
   const ref = useAutoResize(draftText);
 
@@ -40,11 +48,13 @@ export function Composer() {
   const [toolbarTools, setToolbarTools] = useState<ComposerToolId[]>([...COMPOSER_TOOL_IDS]);
   useEffect(() => {
     void readSettings(['composerTools']).then(({ composerTools }) => {
-      if (Array.isArray(composerTools)) setToolbarTools(composerTools.filter(id => (COMPOSER_TOOL_IDS as readonly string[]).includes(id)));
+      if (Array.isArray(composerTools))
+        setToolbarTools(composerTools.filter((id) => (COMPOSER_TOOL_IDS as readonly string[]).includes(id)));
     });
-    return onSettingsChange(['composerTools'], changed => {
+    return onSettingsChange(['composerTools'], (changed) => {
       const next = changed.composerTools;
-      if (Array.isArray(next)) setToolbarTools(next.filter(id => (COMPOSER_TOOL_IDS as readonly string[]).includes(id)));
+      if (Array.isArray(next))
+        setToolbarTools(next.filter((id) => (COMPOSER_TOOL_IDS as readonly string[]).includes(id)));
     });
   }, []);
   const show = (id: ComposerToolId): boolean => toolbarTools.includes(id);
@@ -57,7 +67,10 @@ export function Composer() {
   // so the capture tools stay side-panel-only.
   const canCapture = !isFullscreenSurface();
 
-  const ingest = (files: FileList | File[]) => readImageFiles(files, uris => { addImages(uris); });
+  const ingest = (files: FileList | File[]) =>
+    readImageFiles(files, (uris) => {
+      addImages(uris);
+    });
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     // IME composition: Enter confirms the composition, it must NOT send
@@ -67,13 +80,21 @@ export function Composer() {
     if (popup.open) {
       const matches = commandMatchesCount();
       const highlighted = Math.min(useUIStore.getState().commandPopup.highlighted, Math.max(matches - 1, 0));
-      if (e.key === 'ArrowUp') { e.preventDefault(); useUIStore.getState().setCommandHighlight((highlighted - 1 + Math.max(matches, 1)) % Math.max(matches, 1)); return; }
-      if (e.key === 'ArrowDown') { e.preventDefault(); useUIStore.getState().setCommandHighlight((highlighted + 1) % Math.max(matches, 1)); return; }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        useUIStore.getState().setCommandHighlight((highlighted - 1 + Math.max(matches, 1)) % Math.max(matches, 1));
+        return;
+      }
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        useUIStore.getState().setCommandHighlight((highlighted + 1) % Math.max(matches, 1));
+        return;
+      }
       if (e.key === 'Enter') {
         e.preventDefault();
         const query = popup.query.replace(/^\//, '');
         const quickCommands = useTabsStore.getState().quickCommands;
-        const list = quickCommands.filter(c => c.name.toLowerCase().includes(query.toLowerCase()));
+        const list = quickCommands.filter((c) => c.name.toLowerCase().includes(query.toLowerCase()));
         const cmd = list[highlighted];
         useUIStore.getState().closeCommandPopup();
         if (cmd) {
@@ -81,12 +102,18 @@ export function Composer() {
           // fallback to the composer draft (which still holds "/命令名");
           // `rest || undefined` used to re-attach the slash text as a
           // supplement instruction and the model got the command twice.
-          const rest = query.toLowerCase().startsWith(cmd.name.toLowerCase()) ? query.slice(cmd.name.length).trim() : '';
+          const rest = query.toLowerCase().startsWith(cmd.name.toLowerCase())
+            ? query.slice(cmd.name.length).trim()
+            : '';
           void submit({ prompt: cmd.prompt, display: cmd.name, draft: rest });
         }
         return;
       }
-      if (e.key === 'Escape') { e.preventDefault(); useUIStore.getState().closeCommandPopup(); return; }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        useUIStore.getState().closeCommandPopup();
+        return;
+      }
     }
 
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -119,18 +146,16 @@ export function Composer() {
             void submit({ prompt, display, draft });
           }}
         />
-        {canCapture && show('capture') && <CaptureButton onUri={uri => addImages([uri])} />}
-        {canCapture && show('captureFull') && <FullPageCaptureButton onUris={uris => addImages(uris)} />}
+        {canCapture && show('capture') && <CaptureButton onUri={(uri) => addImages([uri])} />}
+        {canCapture && show('captureFull') && <FullPageCaptureButton onUris={(uris) => addImages(uris)} />}
         {show('upload') && <UploadButton onFiles={ingest} />}
-        {show('tabs') && <TabPickerButton onOpen={() => setTabPickerOpen(v => !v)} />}
+        {show('tabs') && <TabPickerButton onOpen={() => setTabPickerOpen((v) => !v)} />}
         {hasOverflow && (
           <MoreToolsMenu>
-            {canCapture && !show('capture') && <CaptureButton onUri={uri => addImages([uri])} labeled />}
-            {canCapture && !show('captureFull') && <FullPageCaptureButton onUris={uris => addImages(uris)} labeled />}
+            {canCapture && !show('capture') && <CaptureButton onUri={(uri) => addImages([uri])} labeled />}
+            {canCapture && !show('captureFull') && <FullPageCaptureButton onUris={(uris) => addImages(uris)} labeled />}
             {!show('upload') && <UploadButton onFiles={ingest} labeled />}
-            {!show('tabs') && (
-              <TabPickerButton labeled onOpen={() => setTabPickerOpen(true)} />
-            )}
+            {!show('tabs') && <TabPickerButton labeled onOpen={() => setTabPickerOpen(true)} />}
           </MoreToolsMenu>
         )}
         <textarea
@@ -140,19 +165,22 @@ export function Composer() {
           value={draftText}
           rows={1}
           placeholder={t('sidebar.input.ph')}
-          onChange={e => {
+          onChange={(e) => {
             const value = e.target.value;
             setDraftText(value);
             if (value.startsWith('/')) useUIStore.getState().setCommandQuery(value);
             else if (useUIStore.getState().commandPopup.open) useUIStore.getState().closeCommandPopup();
           }}
           onKeyDown={onKeyDown}
-          onPaste={e => {
+          onPaste={(e) => {
             const files = imagesFromTransfer(e.clipboardData);
-            if (files.length) { e.preventDefault(); ingest(files); }
+            if (files.length) {
+              e.preventDefault();
+              ingest(files);
+            }
           }}
-          onDragOver={e => e.preventDefault()}
-          onDrop={e => {
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
             e.preventDefault();
             const files = imagesFromTransfer(e.dataTransfer);
             if (files.length) ingest(files);

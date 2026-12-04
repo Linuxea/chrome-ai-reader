@@ -18,36 +18,60 @@ import { useEffect } from 'react';
 import type { ReactElement } from 'react';
 import { motion } from 'motion/react';
 import {
-  ArrowRight, Check, Download, Flag, Layers, ListRestart, LoaderCircle,
-  MessageSquarePlus, RotateCcw, Shuffle, Square, X,
+  ArrowRight,
+  Check,
+  Download,
+  Flag,
+  Layers,
+  ListRestart,
+  LoaderCircle,
+  MessageSquarePlus,
+  RotateCcw,
+  Shuffle,
+  Square,
+  X,
 } from 'lucide-react';
 import { t } from '@/shared/i18n.js';
 import type { QuizSession } from '@/shared/quiz';
 import { useTabsStore } from '@/panel/stores/tabs-store';
 import { useQuizStore } from '@/panel/stores/quiz-store';
 import {
-  answerQuestion, backToSummary, dismissQuiz, drillUnknownCards, exportCsv, followupDraft,
-  gotoNextQuestion, gradeCard, letter, requestVariant, retakeWrongQuestions,
-  startDeck, startQuiz, stopQuiz, wrongAnswerIndexes,
+  answerQuestion,
+  backToSummary,
+  dismissQuiz,
+  drillUnknownCards,
+  exportCsv,
+  followupDraft,
+  gotoNextQuestion,
+  gradeCard,
+  letter,
+  requestVariant,
+  retakeWrongQuestions,
+  startDeck,
+  startQuiz,
+  stopQuiz,
+  wrongAnswerIndexes,
 } from '@/panel/lib/quiz-controller';
 import { MarkdownView } from '@/panel/components/chat/MarkdownView';
 
 /** The legacy stage signature — re-mount the stage only when structure moved. */
 function stageKey(s: QuizSession): string {
-  return [s.phase, s.current, s.quiz.questions.length, s.deck.index, s.deck.order.length, s.generating ? 1 : 0].join(':');
+  return [s.phase, s.current, s.quiz.questions.length, s.deck.index, s.deck.order.length, s.generating ? 1 : 0].join(
+    ':'
+  );
 }
 
 export function QuizCard(): ReactElement | null {
-  const activeTabId = useTabsStore(s => s.activeTabId);
+  const activeTabId = useTabsStore((s) => s.activeTabId);
   // Adopt the tab's persisted session on mount / tab switch — the React
   // equivalent of the legacy QUIZ_REBUILD_REQUEST re-mount.
   useEffect(() => {
     if (activeTabId != null) useQuizStore.getState().adopt(activeTabId);
   }, [activeTabId]);
 
-  const session = useQuizStore(s => (activeTabId != null ? s.sessions[activeTabId] : undefined));
-  const variantBusy = useQuizStore(s => (activeTabId != null ? s.variantBusy[activeTabId] === true : false));
-  const flipped = useQuizStore(s => (activeTabId != null ? s.flipped[activeTabId] === true : false));
+  const session = useQuizStore((s) => (activeTabId != null ? s.sessions[activeTabId] : undefined));
+  const variantBusy = useQuizStore((s) => (activeTabId != null ? s.variantBusy[activeTabId] === true : false));
+  const flipped = useQuizStore((s) => (activeTabId != null ? s.flipped[activeTabId] === true : false));
   if (activeTabId == null || !session) return null;
 
   const total = session.quiz.questions.length;
@@ -98,11 +122,13 @@ export function QuizCard(): ReactElement | null {
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.15 }}
       >
-        {session.phase === 'answering'
-          ? <QuestionStage tabId={activeTabId} session={session} variantBusy={variantBusy} />
-          : session.phase === 'deck'
-            ? <DeckStage tabId={activeTabId} session={session} flipped={flipped} />
-            : <SummaryStage tabId={activeTabId} session={session} variantBusy={variantBusy} />}
+        {session.phase === 'answering' ? (
+          <QuestionStage tabId={activeTabId} session={session} variantBusy={variantBusy} />
+        ) : session.phase === 'deck' ? (
+          <DeckStage tabId={activeTabId} session={session} flipped={flipped} />
+        ) : (
+          <SummaryStage tabId={activeTabId} session={session} variantBusy={variantBusy} />
+        )}
       </motion.div>
     </motion.section>
   );
@@ -137,7 +163,9 @@ function QuestionStage({ tabId, session, variantBusy }: { tabId: number; session
                 'quiz-option',
                 answered && oi === q.answer ? 'correct' : '',
                 answered && oi === chosen && oi !== q.answer ? 'wrong chosen' : '',
-              ].filter(Boolean).join(' ')}
+              ]
+                .filter(Boolean)
+                .join(' ')}
               disabled={answered}
               onClick={() => answerQuestion(tabId, qi, oi)}
             >
@@ -155,13 +183,16 @@ function QuestionStage({ tabId, session, variantBusy }: { tabId: number; session
             {chosen !== q.answer && (
               <>
                 <button type="button" className="quiz-btn ghost" onClick={() => followupDraft(tabId, qi)}>
-                  <MessageSquarePlus size={14} />{t('quiz.followup')}
+                  <MessageSquarePlus size={14} />
+                  {t('quiz.followup')}
                 </button>
                 <VariantButton tabId={tabId} qi={qi} busy={variantBusy} />
               </>
             )}
             {isLast && session.generating ? (
-              <button type="button" className="quiz-btn primary" disabled>{t('quiz.generatingMore')}</button>
+              <button type="button" className="quiz-btn primary" disabled>
+                {t('quiz.generatingMore')}
+              </button>
             ) : (
               <button type="button" className="quiz-btn primary" onClick={() => gotoNextQuestion(tabId)}>
                 {isLast ? <Flag size={14} /> : <ArrowRight size={14} />}
@@ -177,12 +208,7 @@ function QuestionStage({ tabId, session, variantBusy }: { tabId: number; session
 
 function VariantButton({ tabId, qi, busy }: { tabId: number; qi: number; busy: boolean }) {
   return (
-    <button
-      type="button"
-      className="quiz-btn ghost"
-      disabled={busy}
-      onClick={() => void requestVariant(tabId, qi)}
-    >
+    <button type="button" className="quiz-btn ghost" disabled={busy} onClick={() => void requestVariant(tabId, qi)}>
       {busy ? <LoaderCarousel /> : <Shuffle size={14} />}
       {busy ? t('quiz.variantGenerating') : t('quiz.variant')}
     </button>
@@ -217,33 +243,49 @@ function SummaryStage({ tabId, session, variantBusy }: { tabId: number; session:
         <>
           <div className="quiz-subtitle">{t('quiz.wrongReview')}</div>
           <div className="quiz-wrong-list">
-            {wrong.map(i => <WrongItem key={i} tabId={tabId} session={session} qi={i} variantBusy={variantBusy} />)}
+            {wrong.map((i) => (
+              <WrongItem key={i} tabId={tabId} session={session} qi={i} variantBusy={variantBusy} />
+            ))}
           </div>
         </>
       )}
       <div className="quiz-actions quiz-main-actions">
         {wrong.length > 0 && (
           <button type="button" className="quiz-btn ghost" onClick={() => retakeWrongQuestions(tabId)}>
-            <ListRestart size={14} />{t('quiz.retakeWrong')}
+            <ListRestart size={14} />
+            {t('quiz.retakeWrong')}
           </button>
         )}
         {session.quiz.flashcards.length > 0 && (
           <button type="button" className="quiz-btn ghost" onClick={() => startDeck(tabId)}>
-            <Layers size={14} />{t('quiz.deck')}
+            <Layers size={14} />
+            {t('quiz.deck')}
           </button>
         )}
         <button type="button" className="quiz-btn ghost" onClick={() => void startQuiz()}>
-          <RotateCcw size={14} />{t('quiz.again')}
+          <RotateCcw size={14} />
+          {t('quiz.again')}
         </button>
         <button type="button" className="quiz-btn ghost" onClick={() => exportCsv(tabId)}>
-          <Download size={14} />{t('quiz.exportAnki')}
+          <Download size={14} />
+          {t('quiz.exportAnki')}
         </button>
       </div>
     </div>
   );
 }
 
-function WrongItem({ tabId, session, qi, variantBusy }: { tabId: number; session: QuizSession; qi: number; variantBusy: boolean }) {
+function WrongItem({
+  tabId,
+  session,
+  qi,
+  variantBusy,
+}: {
+  tabId: number;
+  session: QuizSession;
+  qi: number;
+  variantBusy: boolean;
+}) {
   const q = session.quiz.questions[qi]!;
   const chosen = session.answers[qi]!;
   return (
@@ -260,7 +302,8 @@ function WrongItem({ tabId, session, qi, variantBusy }: { tabId: number; session
       </div>
       <div className="quiz-actions">
         <button type="button" className="quiz-btn ghost" onClick={() => followupDraft(tabId, qi)}>
-          <MessageSquarePlus size={14} />{t('quiz.followup')}
+          <MessageSquarePlus size={14} />
+          {t('quiz.followup')}
         </button>
         <VariantButton tabId={tabId} qi={qi} busy={variantBusy} />
       </div>
@@ -273,19 +316,30 @@ function ScoreRing({ correct, total }: { correct: number; total: number }) {
   const C = 2 * Math.PI * R;
   return (
     <div className="quiz-ring">
-      <svg viewBox="0 0 96 96" width="96" height="96" role="img"
-        aria-label={t('quiz.score', { correct: String(correct), total: String(total) })}>
+      <svg
+        viewBox="0 0 96 96"
+        width="96"
+        height="96"
+        role="img"
+        aria-label={t('quiz.score', { correct: String(correct), total: String(total) })}
+      >
         <circle className="ring-track" cx="48" cy="48" r={R} fill="none" strokeWidth="8" />
         <motion.circle
           className="ring-fill"
-          cx="48" cy="48" r={R} fill="none" strokeWidth="8"
+          cx="48"
+          cy="48"
+          r={R}
+          fill="none"
+          strokeWidth="8"
           strokeDasharray={C}
           initial={{ strokeDashoffset: C }}
           animate={{ strokeDashoffset: C * (1 - correct / total) }}
           transition={{ duration: 0.8, ease: 'easeOut' }}
         />
       </svg>
-      <div className="quiz-ring-text">{correct}/{total}</div>
+      <div className="quiz-ring-text">
+        {correct}/{total}
+      </div>
     </div>
   );
 }
@@ -297,7 +351,7 @@ function DeckStage({ tabId, session, flipped }: { tabId: number; session: QuizSe
 
   if (deck.index >= deck.order.length) {
     // Run finished: stats + what next.
-    const unknown = deck.order.filter(i => deck.known[i] !== true).length;
+    const unknown = deck.order.filter((i) => deck.known[i] !== true).length;
     return (
       <div className="quiz-summary">
         <div className="quiz-grade">
@@ -306,11 +360,13 @@ function DeckStage({ tabId, session, flipped }: { tabId: number; session: QuizSe
         <div className="quiz-actions">
           {unknown > 0 && (
             <button type="button" className="quiz-btn ghost" onClick={() => drillUnknownCards(tabId)}>
-              <ListRestart size={14} />{t('quiz.deckAgain')}
+              <ListRestart size={14} />
+              {t('quiz.deckAgain')}
             </button>
           )}
           <button type="button" className="quiz-btn ghost" onClick={() => backToSummary(tabId)}>
-            <ArrowRight size={14} />{t('quiz.backToSummary')}
+            <ArrowRight size={14} />
+            {t('quiz.backToSummary')}
           </button>
         </div>
       </div>
@@ -331,8 +387,11 @@ function DeckStage({ tabId, session, flipped }: { tabId: number; session: QuizSe
         tabIndex={0}
         title={t('quiz.flip')}
         onClick={flip}
-        onKeyDown={e => {
-          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); }
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            flip();
+          }
         }}
       >
         <div className="flashcard3d">
@@ -343,10 +402,12 @@ function DeckStage({ tabId, session, flipped }: { tabId: number; session: QuizSe
       <div className="quiz-deck-hint">{t('quiz.flip')}</div>
       <div className="quiz-actions quiz-deck-actions">
         <button type="button" className="quiz-btn bad" disabled={!flipped} onClick={() => gradeCard(tabId, false)}>
-          <X size={14} />{t('quiz.deckUnknown')}
+          <X size={14} />
+          {t('quiz.deckUnknown')}
         </button>
         <button type="button" className="quiz-btn good" disabled={!flipped} onClick={() => gradeCard(tabId, true)}>
-          <Check size={14} />{t('quiz.deckKnown')}
+          <Check size={14} />
+          {t('quiz.deckKnown')}
         </button>
       </div>
     </div>
@@ -372,7 +433,10 @@ function celebrate(): void {
   canvas.height = h * dpr;
   document.body.appendChild(canvas);
   const ctx = canvas.getContext('2d');
-  if (!ctx) { canvas.remove(); return; }
+  if (!ctx) {
+    canvas.remove();
+    return;
+  }
   ctx.scale(dpr, dpr);
   const colors = ['#3a9d5d', '#4285f4', '#f4b400', '#d0453b', '#9067c6'];
   const pieces = Array.from({ length: 42 }, () => ({

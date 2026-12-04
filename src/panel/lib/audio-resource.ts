@@ -14,7 +14,11 @@ export function registerPodcastStop(fn: (() => void) | null): void {
 
 /** Called when a TTS playback/download claims the audio resource. */
 export function stopPodcastIfRunning(): void {
-  try { _podcastStop?.(); } catch { /* podcast stop must never break TTS */ }
+  try {
+    _podcastStop?.();
+  } catch {
+    /* podcast stop must never break TTS */
+  }
 }
 
 let _ttsStop: (() => void) | null = null;
@@ -25,5 +29,9 @@ export function registerTTSStop(fn: (() => void) | null): void {
 
 /** Called when a podcast starts and claims the audio resource. */
 export function stopTTSIfRunning(): void {
-  try { _ttsStop?.(); } catch { /* TTS stop must never break the podcast */ }
+  try {
+    _ttsStop?.();
+  } catch {
+    /* TTS stop must never break the podcast */
+  }
 }

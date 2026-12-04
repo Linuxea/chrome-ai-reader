@@ -26,10 +26,14 @@ const _ports = new Map<number, chrome.runtime.Port>();
 export function removeSuggestions(tabId: number): void {
   const port = _ports.get(tabId);
   if (port) {
-    try { port.disconnect(); } catch { /* cleanup */ }
+    try {
+      port.disconnect();
+    } catch {
+      /* cleanup */
+    }
     _ports.delete(tabId);
   }
-  useSuggestStore.setState(s => {
+  useSuggestStore.setState((s) => {
     if (!s.byTab[tabId]) return s;
     const byTab = { ...s.byTab };
     delete byTab[tabId];
@@ -44,7 +48,10 @@ export function stripListMarker(line: string): string {
 
 function contentAsText(content: ChatMessage['content']): string {
   if (typeof content === 'string') return content;
-  const text = content.filter(p => p.type === 'text').map(p => (p.type === 'text' ? p.text : '')).join('\n');
+  const text = content
+    .filter((p) => p.type === 'text')
+    .map((p) => (p.type === 'text' ? p.text : ''))
+    .join('\n');
   return text || t('chat.imageOnly');
 }
 
@@ -55,15 +62,16 @@ export function generateSuggestionsFor(tabId: number): void {
   if (!ts) return;
 
   removeSuggestions(tabId);
-  useSuggestStore.setState(s => ({ byTab: { ...s.byTab, [tabId]: { loading: true, questions: [] } } }));
+  useSuggestStore.setState((s) => ({ byTab: { ...s.byTab, [tabId]: { loading: true, questions: [] } } }));
 
   const recentHistory = ts.conversationHistory.slice(-4);
-  const userMessages = recentHistory.filter(m => m.role === 'user');
-  const assistantMessages = recentHistory.filter(m => m.role === 'assistant');
+  const userMessages = recentHistory.filter((m) => m.role === 'user');
+  const assistantMessages = recentHistory.filter((m) => m.role === 'assistant');
 
   let userContent = '';
   const lastUser = userMessages[userMessages.length - 1];
-  if (lastUser) userContent += getPrompt('suggest.userLabel', getCurrentLang()) + contentAsText(lastUser.content) + '\n\n';
+  if (lastUser)
+    userContent += getPrompt('suggest.userLabel', getCurrentLang()) + contentAsText(lastUser.content) + '\n\n';
 
   const lastAssistant = assistantMessages[assistantMessages.length - 1];
   if (lastAssistant) {
@@ -84,7 +92,7 @@ export function generateSuggestionsFor(tabId: number): void {
 
   port.onDisconnect.addListener(() => {
     _ports.delete(tabId);
-    useSuggestStore.setState(s => {
+    useSuggestStore.setState((s) => {
       const cur = s.byTab[tabId];
       if (!cur?.loading) return s;
       return { byTab: { ...s.byTab, [tabId]: { loading: false, questions: cur.questions } } };
@@ -100,9 +108,9 @@ export function generateSuggestionsFor(tabId: number): void {
       const questions = fullText
         .split('\n')
         .map(stripListMarker)
-        .filter(q => q.length > 0)
+        .filter((q) => q.length > 0)
         .slice(0, 3);
-      useSuggestStore.setState(s => ({ byTab: { ...s.byTab, [tabId]: { loading: false, questions } } }));
+      useSuggestStore.setState((s) => ({ byTab: { ...s.byTab, [tabId]: { loading: false, questions } } }));
     } else if (msg.type === 'error') {
       port.disconnect();
       _ports.delete(tabId);

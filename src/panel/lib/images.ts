@@ -5,7 +5,7 @@
  * finishes first.
  */
 export function readImageFiles(files: FileList | File[], onBatch: (uris: string[]) => void): void {
-  const images = Array.from(files).filter(f => f.type.startsWith('image/'));
+  const images = Array.from(files).filter((f) => f.type.startsWith('image/'));
   if (images.length === 0) return;
   const uris: string[] = new Array(images.length).fill('');
   let pending = images.length;
@@ -17,7 +17,7 @@ export function readImageFiles(files: FileList | File[], onBatch: (uris: string[
       if (--pending === 0) onBatch(uris);
     };
     reader.onerror = () => {
-      if (--pending === 0) onBatch(uris.filter(u => u !== ''));
+      if (--pending === 0) onBatch(uris.filter((u) => u !== ''));
     };
     reader.readAsDataURL(images[slot]!);
   }
@@ -25,6 +25,5 @@ export function readImageFiles(files: FileList | File[], onBatch: (uris: string[
 
 /** Clipboard / drag-drop image extraction — same acceptance rule as upload. */
 export function imagesFromTransfer(dt: DataTransfer): File[] {
-  return Array.from(dt.files).filter(f => f.type.startsWith('image/'));
+  return Array.from(dt.files).filter((f) => f.type.startsWith('image/'));
 }
-

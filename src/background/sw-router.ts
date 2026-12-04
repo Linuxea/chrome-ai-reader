@@ -30,7 +30,7 @@ type PortHandler = (msg: Record<string, unknown>, port: chrome.runtime.Port) => 
 type MessageHandler = (
   msg: Record<string, unknown>,
   sender: chrome.runtime.MessageSender,
-  sendResponse: (response?: unknown) => void,
+  sendResponse: (response?: unknown) => void
 ) => boolean | void;
 
 const portRoutes = new Map<string, { audience: Audience; handle: PortHandler }>();
@@ -53,7 +53,11 @@ export function dispatchConnect(port: chrome.runtime.Port): void {
   const route = portRoutes.get(port.name);
   if (!route) return;
   if (!allowed(route.audience, senderKind(port.sender))) {
-    try { port.disconnect(); } catch { /* already gone */ }
+    try {
+      port.disconnect();
+    } catch {
+      /* already gone */
+    }
     return;
   }
   port.onMessage.addListener(async (msg: Record<string, unknown>) => {
@@ -68,7 +72,7 @@ export function dispatchConnect(port: chrome.runtime.Port): void {
 export function dispatchMessage(
   msg: Record<string, unknown>,
   sender: chrome.runtime.MessageSender,
-  sendResponse: (response?: unknown) => void,
+  sendResponse: (response?: unknown) => void
 ): boolean | void {
   const action = typeof msg?.action === 'string' ? msg.action : '';
   const route = messageRoutes.get(action);

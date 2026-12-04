@@ -72,7 +72,14 @@ const DOWNLOAD_SESSIONS = 2;
 export type TtsMode = 'play' | 'download';
 
 type ClientEvent =
-  | { event: 'init'; model_id: string; language_code: string; output_format: object; text_normalization: boolean; enable_markdown_filter: boolean }
+  | {
+      event: 'init';
+      model_id: string;
+      language_code: string;
+      output_format: object;
+      text_normalization: boolean;
+      enable_markdown_filter: boolean;
+    }
   | { event: 'text'; content: string }
   | { event: 'flush' }
   | { event: 'close' };
@@ -96,7 +103,11 @@ export type TtsServerEvent =
 export function parseServerEvent(raw: unknown): TtsServerEvent | null {
   let parsed: unknown = raw;
   if (typeof raw === 'string') {
-    try { parsed = JSON.parse(raw); } catch { return null; }
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      return null;
+    }
   }
   if (!parsed || typeof parsed !== 'object') return null;
   if (typeof (parsed as { event?: unknown }).event !== 'string') return null;
@@ -131,7 +142,7 @@ export class TtsError extends Error {
     /** The transport could not be established — the caller may fall back to HTTP. */
     readonly connectFailure = false,
     /** The socket died before any audio reached this batch — a fresh session may fix it. */
-    readonly retryable = false,
+    readonly retryable = false
   ) {
     super(message);
     this.name = 'TtsError';
@@ -170,8 +181,9 @@ export function apiError(err: TtsApiError | null | undefined, context = ''): Tts
   const code = typeof err?.code === 'string' ? err.code : '';
   const message = typeof err?.message === 'string' ? err.message : '';
   const requestId = typeof err?.request_id === 'string' ? err.request_id : '';
-  const text = `${code ? `${code}: ` : ''}${message || 'TTS synthesis failed'}`
-    + `${context ? ` [${context}]` : ''}${requestId ? ` (request_id ${requestId})` : ''}`;
+  const text =
+    `${code ? `${code}: ` : ''}${message || 'TTS synthesis failed'}` +
+    `${context ? ` [${context}]` : ''}${requestId ? ` (request_id ${requestId})` : ''}`;
   return new TtsError(text, errorKeyForCode(code));
 }
 
@@ -189,12 +201,17 @@ function handshake(ws: WebSocket): Promise<void> {
       ws.removeEventListener('open', onOpen);
       ws.removeEventListener('error', onError);
       ws.removeEventListener('close', onClose);
-      if (error) reject(error); else resolve();
+      if (error) reject(error);
+      else resolve();
     };
     const onOpen = (): void => settle(null);
-    const onError = (): void => settle(new TtsError('WebSocket handshake failed (rejected or blocked)', 'error.ttsFailed', true));
+    const onError = (): void =>
+      settle(new TtsError('WebSocket handshake failed (rejected or blocked)', 'error.ttsFailed', true));
     const onClose = (): void => settle(new TtsError('WebSocket closed during the handshake', 'error.ttsFailed', true));
-    timer = setTimeout(() => settle(new TtsError('WebSocket handshake timed out', 'error.ttsFailed', true)), HANDSHAKE_TIMEOUT_MS);
+    timer = setTimeout(
+      () => settle(new TtsError('WebSocket handshake timed out', 'error.ttsFailed', true)),
+      HANDSHAKE_TIMEOUT_MS
+    );
     ws.addEventListener('open', onOpen);
     ws.addEventListener('error', onError);
     ws.addEventListener('close', onClose);
@@ -228,7 +245,11 @@ async function openSocket(config: TtsConfig, WebSocketImpl: typeof WebSocket): P
       await handshake(ws);
       return ws;
     } catch (e) {
-      try { ws.close(); } catch { /* never opened */ }
+      try {
+        ws.close();
+      } catch {
+        /* never opened */
+      }
       throw e;
     } finally {
       await removeSessionRules([TTS_WS_RULE_ID]);
@@ -287,7 +308,7 @@ export class TtsSession {
   constructor(
     private readonly ws: WebSocket,
     config: TtsConfig,
-    private readonly hooks: TtsSessionHooks,
+    private readonly hooks: TtsSessionHooks
   ) {
     this.ready = new Promise<void>((resolve, reject) => {
       this.resolveReady = resolve;
@@ -295,12 +316,15 @@ export class TtsSession {
     });
     const readyTimer = setTimeout(
       () => this.fail(new TtsError('TTS session was not ready in time', 'error.ttsFailed', true)),
-      READY_TIMEOUT_MS,
+      READY_TIMEOUT_MS
     );
-    this.ready.then(() => clearTimeout(readyTimer), () => clearTimeout(readyTimer));
+    this.ready.then(
+      () => clearTimeout(readyTimer),
+      () => clearTimeout(readyTimer)
+    );
 
-    ws.addEventListener('message', ev => this.onMessage(ev));
-    ws.addEventListener('close', ev => this.fail(this.transportError(`WebSocket closed (${ev.code})`)));
+    ws.addEventListener('message', (ev) => this.onMessage(ev));
+    ws.addEventListener('close', (ev) => this.fail(this.transportError(`WebSocket closed (${ev.code})`)));
     ws.addEventListener('error', () => this.fail(this.transportError('WebSocket error')));
 
     if (!this.send({ event: 'init', ...initParams(config) })) {
@@ -332,9 +356,24 @@ export class TtsSession {
    */
   run(text: string, onChunk: (bytes: ArrayBuffer) => void, signal?: AbortSignal): Promise<void> {
     return new Promise<void>((resolve, reject) => {
-      if (this.failure) { reject(this.failure); return; }
-      if (this.closing) { reject(new TtsError('TTS session is closing', 'error.ttsFailed', false, true)); return; }
-      const batch: Batch = { text, onChunk, cancelled: false, gotAudio: false, sent: false, resolve, reject, timer: null };
+      if (this.failure) {
+        reject(this.failure);
+        return;
+      }
+      if (this.closing) {
+        reject(new TtsError('TTS session is closing', 'error.ttsFailed', false, true));
+        return;
+      }
+      const batch: Batch = {
+        text,
+        onChunk,
+        cancelled: false,
+        gotAudio: false,
+        sent: false,
+        resolve,
+        reject,
+        timer: null,
+      };
       this.queue.push(batch);
       signal?.addEventListener('abort', () => this.cancel(batch), { once: true });
       if (signal?.aborted) this.cancel(batch);
@@ -385,11 +424,20 @@ export class TtsSession {
 
   private dispose(): void {
     this.closing = true;
-    try { this.ws.close(); } catch { /* already closed */ }
+    try {
+      this.ws.close();
+    } catch {
+      /* already closed */
+    }
   }
 
   private send(event: ClientEvent): boolean {
-    try { this.ws.send(JSON.stringify(event)); return true; } catch { return false; }
+    try {
+      this.ws.send(JSON.stringify(event));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private onMessage(ev: MessageEvent): void {
@@ -407,7 +455,9 @@ export class TtsSession {
         // Audio only means something for the head batch; anything else is late.
         if (typeof msg.audio !== 'string' || !msg.audio || !head) return;
         let bytes: ArrayBuffer;
-        try { bytes = decodeBase64(msg.audio); } catch {
+        try {
+          bytes = decodeBase64(msg.audio);
+        } catch {
           this.fail(new TtsError('Undecodable audio chunk', 'error.ttsSynthFailed'));
           return;
         }
@@ -469,12 +519,19 @@ export class TtsSession {
   }
 
   private settle(batch: Batch, error: Error | null): void {
-    if (batch.timer) { clearTimeout(batch.timer); batch.timer = null; }
-    if (error) batch.reject(error); else batch.resolve();
+    if (batch.timer) {
+      clearTimeout(batch.timer);
+      batch.timer = null;
+    }
+    if (error) batch.reject(error);
+    else batch.resolve();
   }
 
   private clearIdleTimer(): void {
-    if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = null; }
+    if (this.idleTimer) {
+      clearTimeout(this.idleTimer);
+      this.idleTimer = null;
+    }
   }
 }
 
@@ -500,7 +557,7 @@ function notifySlot(mode: TtsMode): void {
 }
 
 function waitForSlot(mode: TtsMode): Promise<void> {
-  return new Promise(resolve => slotWaiters[mode].push(resolve));
+  return new Promise((resolve) => slotWaiters[mode].push(resolve));
 }
 
 function drop(session: TtsSession): void {
@@ -514,8 +571,14 @@ async function openSession(config: TtsConfig, mode: TtsMode, WebSocketImpl: type
   const ws = await openSocket(config, WebSocketImpl);
   const session = new TtsSession(ws, config, {
     onDrained: () => notifySlot(mode),
-    onDead: s => { drop(s); notifySlot(mode); },
-    onIdle: s => { drop(s); s.retire(); },
+    onDead: (s) => {
+      drop(s);
+      notifySlot(mode);
+    },
+    onIdle: (s) => {
+      drop(s);
+      s.retire();
+    },
   });
   await session.ready;
   return session;
@@ -531,12 +594,12 @@ async function acquire(config: TtsConfig, mode: TtsMode, WebSocketImpl: typeof W
   if (pooledFor !== key) {
     // A setting changed: every pooled session is bound to the old key / voice / language.
     pooledFor = key;
-    for (const pool of [pools.play, pools.download]) pool.splice(0).forEach(s => s.retire());
+    for (const pool of [pools.play, pools.download]) pool.splice(0).forEach((s) => s.retire());
   }
   const pool = pools[mode];
   // Bounded only against a pathological wake-up loop; every round is triggered by a real pool event.
   for (let round = 0; round < 50; round++) {
-    const idle = pool.find(s => s.isIdle());
+    const idle = pool.find((s) => s.isIdle());
     if (idle) return idle;
     if (pool.length + opening[mode] < sessionLimit(mode)) {
       opening[mode]++;
@@ -547,7 +610,10 @@ async function acquire(config: TtsConfig, mode: TtsMode, WebSocketImpl: typeof W
         opening[mode]--;
         notifySlot(mode);
       }
-      if (pooledFor !== key) { session.retire(); continue; } // a setting changed during the handshake
+      if (pooledFor !== key) {
+        session.retire();
+        continue;
+      } // a setting changed during the handshake
       pool.push(session);
       // Whoever is already waiting for this mode gets its turn AFTER this
       // request has taken the session it just opened.
@@ -568,7 +634,7 @@ async function runBatch(
   config: TtsConfig,
   text: string,
   opts: { mode: TtsMode; onChunk: (bytes: ArrayBuffer) => void; signal?: AbortSignal },
-  WebSocketImpl: typeof WebSocket = WebSocket,
+  WebSocketImpl: typeof WebSocket = WebSocket
 ): Promise<void> {
   if (Date.now() < wsDownUntil) {
     throw new TtsError('WebSocket transport is in cooldown after a failed handshake', 'error.ttsFailed', true);
@@ -625,7 +691,7 @@ async function readJsonl(body: ReadableStream<Uint8Array>, onEvent: (ev: TtsServ
 async function synthesizeHttp(
   config: TtsConfig,
   text: string,
-  opts: { onChunk: (bytes: ArrayBuffer) => void; signal?: AbortSignal },
+  opts: { onChunk: (bytes: ArrayBuffer) => void; signal?: AbortSignal }
 ): Promise<void> {
   const url = `${TTS_HTTP_BASE}/${encodeURIComponent(config.voiceId)}/streaming`;
   let response: Response;
@@ -642,17 +708,21 @@ async function synthesizeHttp(
   }
   if (!response.ok) {
     // Validation and auth failures carry the same `error` event, as a JSON body.
-    const body = await (typeof response.json === 'function' ? response.json() : Promise.resolve(null)).catch(() => null);
+    const body = await (typeof response.json === 'function' ? response.json() : Promise.resolve(null)).catch(
+      () => null
+    );
     const event = parseServerEvent(body);
     throw apiError(event?.event === 'error' ? event.error : null, `HTTP ${response.status}`);
   }
   let ended = false;
   try {
-    await readJsonl(response.body!, ev => {
+    await readJsonl(response.body!, (ev) => {
       if (ev.event === 'audio') {
         if (typeof ev.audio !== 'string' || !ev.audio) return;
         let bytes: ArrayBuffer;
-        try { bytes = decodeBase64(ev.audio); } catch {
+        try {
+          bytes = decodeBase64(ev.audio);
+        } catch {
           throw new TtsError('Undecodable audio chunk', 'error.ttsSynthFailed');
         }
         opts.onChunk(bytes);
@@ -682,7 +752,7 @@ async function synthesizeHttp(
 export async function synthesizeBatch(
   config: TtsConfig,
   text: string,
-  opts: { mode: TtsMode; onChunk: (bytes: ArrayBuffer) => void; signal?: AbortSignal },
+  opts: { mode: TtsMode; onChunk: (bytes: ArrayBuffer) => void; signal?: AbortSignal }
 ): Promise<void> {
   if (opts.signal?.aborted) return; // stopped before anything was sent — not even a socket is opened
   try {
@@ -703,8 +773,8 @@ function decodeBase64(data: string): ArrayBuffer {
 
 /** Test seam: drop every pooled session, wake every waiter and forget the cooldown. */
 export function __resetTtsTransportForTesting(): void {
-  for (const pool of [pools.play, pools.download]) pool.splice(0).forEach(s => s.retire());
-  for (const mode of ['play', 'download'] as const) slotWaiters[mode].splice(0).forEach(w => w());
+  for (const pool of [pools.play, pools.download]) pool.splice(0).forEach((s) => s.retire());
+  for (const mode of ['play', 'download'] as const) slotWaiters[mode].splice(0).forEach((w) => w());
   pooledFor = '';
   wsDownUntil = 0;
   handshakeChain = Promise.resolve();

@@ -14,5 +14,5 @@ if (!rootEl) throw new Error('#root missing in options/index.html');
 createRoot(rootEl).render(
   <StrictMode>
     <App />
-  </StrictMode>,
+  </StrictMode>
 );

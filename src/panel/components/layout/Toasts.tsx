@@ -3,11 +3,11 @@ import { useUIStore } from '@/panel/stores/ui-store';
 
 /** Floating toast stack (auto-dismiss lives in the store). */
 export function Toasts() {
-  const toasts = useUIStore(s => s.toasts);
+  const toasts = useUIStore((s) => s.toasts);
   return (
     <div className="toast-stack" aria-live="polite">
       <AnimatePresence initial={false}>
-        {toasts.map(toast => (
+        {toasts.map((toast) => (
           <motion.div
             key={toast.id}
             layout

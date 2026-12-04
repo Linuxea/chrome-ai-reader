@@ -52,7 +52,10 @@ export function locateQuote(text: string, sel: TextQuoteSelector): number {
     let score = 0;
     for (let k = 1; k <= before.length && before[before.length - k] === sel.prefix[sel.prefix.length - k]; k++) score++;
     for (let k = 0; k < after.length && after[k] === sel.suffix[k]; k++) score++;
-    if (score > bestScore) { best = i; bestScore = score; }
+    if (score > bestScore) {
+      best = i;
+      bestScore = score;
+    }
   }
   return best;
 }

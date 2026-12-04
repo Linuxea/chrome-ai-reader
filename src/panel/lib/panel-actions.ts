@@ -38,7 +38,7 @@ export function initPanelActions(): void {
   chrome.runtime.onMessage.addListener((msg: { action?: string; panelAction?: PanelAction }) => {
     if (msg?.action === 'panelAction' && msg.panelAction) void runPanelAction(msg.panelAction);
   });
-  void chrome.storage.session.get(PENDING_ACTION_KEY).then(data => {
+  void chrome.storage.session.get(PENDING_ACTION_KEY).then((data) => {
     const pending = data[PENDING_ACTION_KEY] as PanelAction | undefined;
     if (pending) void runPanelAction(pending);
   });

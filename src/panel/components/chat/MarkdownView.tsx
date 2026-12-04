@@ -15,7 +15,15 @@ import type { WebResult, WebSource } from '@/shared/types';
  * The private-use markers are inserted HERE, at render time only — the stored
  * Markdown stays clean, so copy / TTS / share / export never see them.
  */
-export const MarkdownView = memo(function MarkdownView({ text, className = '', web }: { text: string; className?: string; web?: WebResult }) {
+export const MarkdownView = memo(function MarkdownView({
+  text,
+  className = '',
+  web,
+}: {
+  text: string;
+  className?: string;
+  web?: WebResult;
+}) {
   const html = renderMarkdown(balanceFences(web ? insertCitationMarkers(text, web.citations) : text));
   const ref = useRef<HTMLDivElement | null>(null);
 

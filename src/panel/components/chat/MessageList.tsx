@@ -15,10 +15,10 @@ import { t } from '@/shared/i18n.js';
  * unnecessary: switching tabs swaps which state renders.
  */
 export function MessageList() {
-  useTabsStore(s => s.version);
+  useTabsStore((s) => s.version);
   const tabState = useActiveTabState();
-  const activeTabId = useTabsStore(s => s.activeTabId);
-  const live = useStreamStore(s => (activeTabId != null ? s.streams[activeTabId] : undefined));
+  const activeTabId = useTabsStore((s) => s.activeTabId);
+  const live = useStreamStore((s) => (activeTabId != null ? s.streams[activeTabId] : undefined));
   const history = tabState?.conversationHistory ?? [];
   const ref = useStickToBottom<HTMLDivElement>([history.length, live?.answer, live?.thinking, live?.webSteps.length]);
 
@@ -34,10 +34,12 @@ export function MessageList() {
           <p>{t('sidebar.welcome')}</p>
         </motion.div>
       )}
-      {history.map(msg =>
-        msg.role === 'user'
-          ? <UserBubble key={msg.id} msg={msg} tabState={tabState!} />
-          : <AssistantBubble key={msg.id} msg={msg} tabId={activeTabId} />,
+      {history.map((msg) =>
+        msg.role === 'user' ? (
+          <UserBubble key={msg.id} msg={msg} tabState={tabState!} />
+        ) : (
+          <AssistantBubble key={msg.id} msg={msg} tabId={activeTabId} />
+        )
       )}
       {live && <LiveAnswer key={live.assistantId} live={live} />}
       <SuggestChips tabId={activeTabId} />
@@ -46,7 +48,7 @@ export function MessageList() {
 }
 
 function SuggestChips({ tabId }: { tabId: number | null }) {
-  const entry = useSuggestStore(s => (tabId != null ? s.byTab[tabId] : undefined));
+  const entry = useSuggestStore((s) => (tabId != null ? s.byTab[tabId] : undefined));
   if (!entry) return null;
   if (entry.loading) {
     return (
@@ -60,7 +62,7 @@ function SuggestChips({ tabId }: { tabId: number | null }) {
   if (entry.questions.length === 0) return null;
   return (
     <div className="suggest-questions">
-      {entry.questions.map(q => (
+      {entry.questions.map((q) => (
         <button key={q} className="suggest-item" onClick={() => fillDraftWith(q)}>
           {q}
         </button>

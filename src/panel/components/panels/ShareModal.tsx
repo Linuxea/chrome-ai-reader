@@ -24,14 +24,20 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Download, Copy, X } from 'lucide-react';
 import { useUIStore } from '@/panel/stores/ui-store';
 import { useActiveTabState } from '@/panel/stores/tabs-store';
-import { buildFittedCard, rasterizeElement, buildShareFilename, downloadShareImage, copyShareImage } from '@/panel/lib/share-image';
+import {
+  buildFittedCard,
+  rasterizeElement,
+  buildShareFilename,
+  downloadShareImage,
+  copyShareImage,
+} from '@/panel/lib/share-image';
 import type { FittedShareCard } from '@/panel/lib/share-card';
 import { formatDateOnly } from '@/shared/format';
 import { t } from '@/shared/i18n.js';
 
 export function ShareModal() {
-  const shareMsgId = useUIStore(s => s.shareMsgId);
-  const closeShare = useUIStore(s => s.closeShare);
+  const shareMsgId = useUIStore((s) => s.shareMsgId);
+  const closeShare = useUIStore((s) => s.closeShare);
   const tabState = useActiveTabState();
   const [fitted, setFitted] = useState<FittedShareCard | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,14 +45,23 @@ export function ShareModal() {
   const scalerRef = useRef<HTMLDivElement | null>(null);
   const zoomRef = useRef<HTMLDivElement | null>(null);
 
-  const msg = shareMsgId != null ? tabState?.conversationHistory.find(m => m.id === shareMsgId) : undefined;
+  const msg = shareMsgId != null ? tabState?.conversationHistory.find((m) => m.id === shareMsgId) : undefined;
   const markdown = typeof msg?.content === 'string' ? msg.content : '';
   const hist = tabState?.conversationHistory ?? [];
-  const idx = hist.findIndex(m => m.id === shareMsgId);
-  const question = idx > 0 ? hist.slice(0, idx).reverse().find(m => m.role === 'user')?.meta?.displayText : undefined;
+  const idx = hist.findIndex((m) => m.id === shareMsgId);
+  const question =
+    idx > 0
+      ? hist
+          .slice(0, idx)
+          .reverse()
+          .find((m) => m.role === 'user')?.meta?.displayText
+      : undefined;
 
   useEffect(() => {
-    if (!msg) { setFitted(null); return; }
+    if (!msg) {
+      setFitted(null);
+      return;
+    }
     const accent = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim() || '#7c5230';
     const card = buildFittedCard({
       question,
@@ -56,7 +71,9 @@ export function ShareModal() {
       markdown,
     });
     setFitted(card);
-    return () => { card.el.remove(); };
+    return () => {
+      card.el.remove();
+    };
   }, [shareMsgId]); // rebuild on message change only
 
   // Mount the legacy-built card node into the zoom box (React owns the chrome).
@@ -72,7 +89,9 @@ export function ShareModal() {
     zoom.appendChild(fitted.el);
     zoomRef.current = zoom;
     scaler.replaceChildren(zoom);
-    return () => { zoomRef.current = null; };
+    return () => {
+      zoomRef.current = null;
+    };
   }, [fitted]);
 
   // Scale the intrinsic-width card to fit the preview frame.
@@ -124,7 +143,9 @@ export function ShareModal() {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          onClick={e => { if (e.target === e.currentTarget) closeShare(); }}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeShare();
+          }}
           role="dialog"
           aria-label={t('action.shareImage')}
         >

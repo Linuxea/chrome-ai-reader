@@ -39,7 +39,7 @@ export function subscribe<K extends keyof StateEvents>(key: K, callback: (value:
 }
 
 function notify<K extends keyof StateEvents>(key: K, value: StateEvents[K]): void {
-  listeners.get(key)?.forEach(cb => cb(value));
+  listeners.get(key)?.forEach((cb) => cb(value));
 }
 
 // --- Per-tab state storage --------------------------------------------------
@@ -71,13 +71,22 @@ function writeTabState(tabId: number, ts: TabState): void {
     conversationHistory: ts.conversationHistory.map(stripImagesForPersistence),
   };
   if (ts.branches) {
-    persistable.branches = Object.fromEntries(Object.entries(ts.branches).map(([k, set]) => [k, {
-      active: set.active,
-      tails: set.tails.map((tail) => tail?.map(stripImagesForPersistence) ?? null),
-    }]));
+    persistable.branches = Object.fromEntries(
+      Object.entries(ts.branches).map(([k, set]) => [
+        k,
+        {
+          active: set.active,
+          tails: set.tails.map((tail) => tail?.map(stripImagesForPersistence) ?? null),
+        },
+      ])
+    );
   }
   const write = (value: TabState): Promise<void> => {
-    try { return Promise.resolve(chrome.storage.session.set({ [key]: value })); } catch (e) { return Promise.reject(e); }
+    try {
+      return Promise.resolve(chrome.storage.session.set({ [key]: value }));
+    } catch (e) {
+      return Promise.reject(e);
+    }
   };
   write(persistable)
     // storage.session has one quota (10MB) for every tab. When it is full,
@@ -244,8 +253,12 @@ if (typeof chrome !== 'undefined' && chrome.tabs?.onRemoved) {
 // --- Global state fields ----------------------------------------------------
 
 let _customSystemPrompt = '';
-export function getCustomSystemPrompt(): string { return _customSystemPrompt; }
-export function setCustomSystemPrompt(v: string): void { _customSystemPrompt = v; }
+export function getCustomSystemPrompt(): string {
+  return _customSystemPrompt;
+}
+export function setCustomSystemPrompt(v: string): void {
+  _customSystemPrompt = v;
+}
 
 export interface QuickCommand {
   id?: string;
@@ -255,14 +268,24 @@ export interface QuickCommand {
 }
 
 let _quickCommands: QuickCommand[] = [];
-export function getQuickCommands(): QuickCommand[] { return _quickCommands; }
-export function setQuickCommands(v: QuickCommand[]): void { _quickCommands = v; }
+export function getQuickCommands(): QuickCommand[] {
+  return _quickCommands;
+}
+export function setQuickCommands(v: QuickCommand[]): void {
+  _quickCommands = v;
+}
 
 let _suggestQuestionsEnabled = true;
-export function isSuggestQuestionsEnabled(): boolean { return _suggestQuestionsEnabled; }
-export function setSuggestQuestionsEnabled(v: boolean): void { _suggestQuestionsEnabled = v; }
+export function isSuggestQuestionsEnabled(): boolean {
+  return _suggestQuestionsEnabled;
+}
+export function setSuggestQuestionsEnabled(v: boolean): void {
+  _suggestQuestionsEnabled = v;
+}
 
-export function getActiveTabId(): number | null { return _activeTabId; }
+export function getActiveTabId(): number | null {
+  return _activeTabId;
+}
 
 export function getStateForTab(tabId: number): TabState | null {
   return _tabStates.get(tabId) || null;
@@ -281,16 +304,36 @@ export function persistForTab(tabId: number): void {
 // added to TabState (shared/types.ts) and get a pair here; grep-able and
 // type-checked end to end.
 
-export function getPageContent(): string { return _activeState?.pageContent ?? ''; }
-export function setPageContent(v: string): void { if (!_activeState) return; _activeState.pageContent = v; schedulePersist(); }
+export function getPageContent(): string {
+  return _activeState?.pageContent ?? '';
+}
+export function setPageContent(v: string): void {
+  if (!_activeState) return;
+  _activeState.pageContent = v;
+  schedulePersist();
+}
 
-export function getPageExcerpt(): string { return _activeState?.pageExcerpt ?? ''; }
-export function setPageExcerpt(v: string): void { if (!_activeState) return; _activeState.pageExcerpt = v; schedulePersist(); }
+export function getPageExcerpt(): string {
+  return _activeState?.pageExcerpt ?? '';
+}
+export function setPageExcerpt(v: string): void {
+  if (!_activeState) return;
+  _activeState.pageExcerpt = v;
+  schedulePersist();
+}
 
-export function getPageTitle(): string { return _activeState?.pageTitle ?? ''; }
-export function setPageTitle(v: string): void { if (!_activeState) return; _activeState.pageTitle = v; schedulePersist(); }
+export function getPageTitle(): string {
+  return _activeState?.pageTitle ?? '';
+}
+export function setPageTitle(v: string): void {
+  if (!_activeState) return;
+  _activeState.pageTitle = v;
+  schedulePersist();
+}
 
-export function getIsGenerating(): boolean { return _activeState?.isGenerating ?? false; }
+export function getIsGenerating(): boolean {
+  return _activeState?.isGenerating ?? false;
+}
 export function setIsGenerating(v: boolean): void {
   if (_activeTabId != null) setGeneratingForTab(_activeTabId, v);
 }
@@ -308,8 +351,14 @@ export function setGeneratingForTab(tabId: number, v: boolean): void {
   if (tabId === _activeTabId) notify('isGenerating', v);
 }
 
-export function getCurrentChatId(): string | null { return _activeState?.currentChatId ?? null; }
-export function setCurrentChatId(v: string | null): void { if (!_activeState) return; _activeState.currentChatId = v; schedulePersist(); }
+export function getCurrentChatId(): string | null {
+  return _activeState?.currentChatId ?? null;
+}
+export function setCurrentChatId(v: string | null): void {
+  if (!_activeState) return;
+  _activeState.currentChatId = v;
+  schedulePersist();
+}
 
 // --- Conversation title (F16) --------------------------------------------------
 // One title per conversation, following the TabState (survives tab switches
@@ -317,8 +366,14 @@ export function setCurrentChatId(v: string | null): void { if (!_activeState) re
 // getter; the tab-scoped setter exists because the LLM generation may land
 // while the tab is in the background (same reason as setCurrentChatIdForTab).
 
-export function getChatTitle(): string { return _activeState?.chatTitle ?? ''; }
-export function setChatTitle(v: string): void { if (!_activeState) return; _activeState.chatTitle = v; schedulePersist(); }
+export function getChatTitle(): string {
+  return _activeState?.chatTitle ?? '';
+}
+export function setChatTitle(v: string): void {
+  if (!_activeState) return;
+  _activeState.chatTitle = v;
+  schedulePersist();
+}
 
 /**
  * Tab-scoped title writer: an async title generation (or a rename committed
@@ -344,21 +399,41 @@ export function setCurrentChatIdForTab(tabId: number, v: string | null): void {
   persistForTab(tabId);
 }
 
-export function getSelectedText(): string { return _activeState?.selectedText ?? ''; }
-export function setSelectedText(v: string): void { if (!_activeState) return; _activeState.selectedText = v; schedulePersist(); }
+export function getSelectedText(): string {
+  return _activeState?.selectedText ?? '';
+}
+export function setSelectedText(v: string): void {
+  if (!_activeState) return;
+  _activeState.selectedText = v;
+  schedulePersist();
+}
 
-export function getImageIndex(): number { return _activeState?.imageIndex ?? 0; }
-export function setImageIndex(v: number): void { if (!_activeState) return; _activeState.imageIndex = v; schedulePersist(); }
+export function getImageIndex(): number {
+  return _activeState?.imageIndex ?? 0;
+}
+export function setImageIndex(v: number): void {
+  if (!_activeState) return;
+  _activeState.imageIndex = v;
+  schedulePersist();
+}
 
-export function getIsPodcastGenerating(): boolean { return _activeState?.isPodcastGenerating ?? false; }
-export function setIsPodcastGenerating(v: boolean): void { if (!_activeState) return; _activeState.isPodcastGenerating = v; schedulePersist(); }
+export function getIsPodcastGenerating(): boolean {
+  return _activeState?.isPodcastGenerating ?? false;
+}
+export function setIsPodcastGenerating(v: boolean): void {
+  if (!_activeState) return;
+  _activeState.isPodcastGenerating = v;
+  schedulePersist();
+}
 
 // --- Quiz session (F12) -------------------------------------------------------
 // Commits are answer / streamed-question boundaries — persist immediately so a
 // mid-quiz tab switch never loses progress. The tab may not be the active one
 // (a quiz stream finishing in the background keeps committing).
 
-export function getQuizSession(): QuizSession | null { return _activeState?.quizSession ?? null; }
+export function getQuizSession(): QuizSession | null {
+  return _activeState?.quizSession ?? null;
+}
 
 export function setQuizSessionForTab(tabId: number, v: QuizSession | null): void {
   const ts = _tabStates.get(tabId);
@@ -371,8 +446,15 @@ export function setQuizSessionForTab(tabId: number, v: QuizSession | null): void
 // History mutations are message boundaries — they persist immediately rather
 // than going through the debounced setter path.
 
-export function getConversationHistory(): ChatMessage[] { return _activeState?.conversationHistory ?? []; }
-export function setConversationHistory(v: ChatMessage[]): void { if (!_activeState) return; _activeState.conversationHistory = ensureMessageIds(v); _activeState.branches = {}; persistActiveNow(); }
+export function getConversationHistory(): ChatMessage[] {
+  return _activeState?.conversationHistory ?? [];
+}
+export function setConversationHistory(v: ChatMessage[]): void {
+  if (!_activeState) return;
+  _activeState.conversationHistory = ensureMessageIds(v);
+  _activeState.branches = {};
+  persistActiveNow();
+}
 
 export function pushConversation(msg: ChatMessage): void {
   if (!_activeState) return;

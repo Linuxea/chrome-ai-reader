@@ -11,7 +11,9 @@ import type { AnnotationCacheEntry, Highlight, TextQuoteSelector } from '../shar
 /** Annotation cache entries kept (oldest evicted). */
 export const MAX_ANNOTATION_CACHE = 100;
 
-export async function addHighlight(req: TextQuoteSelector & { pageUrl: string; title?: string; note?: string }): Promise<Highlight> {
+export async function addHighlight(
+  req: TextQuoteSelector & { pageUrl: string; title?: string; note?: string }
+): Promise<Highlight> {
   const h: Highlight = {
     id: genId(),
     url: normalizeUrl(req.pageUrl),

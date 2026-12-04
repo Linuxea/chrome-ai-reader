@@ -69,7 +69,9 @@ export function requestGenerationStop(tabId: number): void {
     abortGeneration(tabId);
     return;
   }
-  void sendMessage({ action: 'sync.stopRequest', tabId }).catch(() => { /* no other surface open */ });
+  void sendMessage({ action: 'sync.stopRequest', tabId }).catch(() => {
+    /* no other surface open */
+  });
   setTimeout(() => {
     if (!ownsGeneration(tabId) && core.getStateForTab(tabId)?.isGenerating) {
       // Nobody owned the stream: release this surface's (stale) busy flag.
@@ -89,12 +91,16 @@ export const STOP_RELAY_GRACE_MS = 800;
  * nowhere (the SW router ignores unknown actions).
  */
 function relayStreamEvent(tabId: number, msg: StreamMessage): void {
-  void sendMessage({ action: 'sync.stream', tabId, msg }).catch(() => { /* no receiver */ });
+  void sendMessage({ action: 'sync.stream', tabId, msg }).catch(() => {
+    /* no receiver */
+  });
 }
 
 /** F17: relay an end-of-stream outcome so passive surfaces can settle their mirror. */
 function relayStreamEnd(tabId: number, payload: Record<string, unknown>): void {
-  void sendMessage({ action: 'sync.streamEnd', tabId, payload }).catch(() => { /* no receiver */ });
+  void sendMessage({ action: 'sync.streamEnd', tabId, payload }).catch(() => {
+    /* no receiver */
+  });
 }
 
 export interface CallAIOptions {
@@ -137,7 +143,9 @@ export async function callAI(messages: ChatMessage[], tabId: number, options: Ca
 
   // F17: tell the other surfaces a generation is starting so their mirror
   // entry (typing indicator) exists before the first token relays in.
-  void sendMessage({ action: 'sync.streamStart', tabId, assistantId }).catch(() => { /* no receiver */ });
+  void sendMessage({ action: 'sync.streamStart', tabId, assistantId }).catch(() => {
+    /* no receiver */
+  });
 
   // Window-global TTS autoplay: claim the audio resource for this answer
   // before the first chunk (a running podcast stops; a previous playback is
@@ -172,7 +180,7 @@ export async function callAI(messages: ChatMessage[], tabId: number, options: Ca
     } else if (msg.type === 'error') {
       finalize({
         kind: 'error',
-        errorText: msg.errorKey ? t(msg.errorKey) : (msg.error || t('error.apiFailed')),
+        errorText: msg.errorKey ? t(msg.errorKey) : msg.error || t('error.apiFailed'),
         errorKey: msg.errorKey,
       });
     }
@@ -190,7 +198,11 @@ export async function callAI(messages: ChatMessage[], tabId: number, options: Ca
     if (finished) return;
     finished = true;
     _activeStreams.delete(tabId);
-    try { port.disconnect(); } catch { /* already disconnected */ }
+    try {
+      port.disconnect();
+    } catch {
+      /* already disconnected */
+    }
 
     const live = useStreamStore.getState().streams[tabId];
     const text = live?.answer ?? '';
@@ -200,32 +212,38 @@ export async function callAI(messages: ChatMessage[], tabId: number, options: Ca
     if (outcome.kind === 'done' && outcome.finishReason === 'refusal' && text === '') {
       outcome = { kind: 'error', errorText: t('error.refused'), errorKey: 'error.refused' };
     }
-    const keepsAnswer = outcome.kind === 'done' || (text !== '' && (outcome.kind === 'aborted' || outcome.kind === 'disconnected'));
+    const keepsAnswer =
+      outcome.kind === 'done' || (text !== '' && (outcome.kind === 'aborted' || outcome.kind === 'disconnected'));
 
     if (keepsAnswer) {
       // F15: the web trace + citations travel with the answer. A finished
       // answer carries them on `done`; one cut short (stop / disconnect
       // after some text) keeps whatever search calls had completed.
-      const web = outcome.kind === 'done'
-        ? outcome.web
-        : webResultFromSteps(live?.webSteps.filter((step): step is WebStep => step.status !== 'running') ?? []);
+      const web =
+        outcome.kind === 'done'
+          ? outcome.web
+          : webResultFromSteps(live?.webSteps.filter((step): step is WebStep => step.status !== 'running') ?? []);
       // Append to THAT tab's history (it may be a background tab) — never
       // through the active-tab-scoped store wrappers. The finish info
       // (usage / truncation) persists with the message so the
       // usage footer and notes survive reloads.
-      historyOps.appendMessage(tabState, {
-        id: assistantId,
-        role: 'assistant',
-        content: text,
-        // The reasoning that preceded the answer stays with it — without
-        // this it vanished the moment the stream entry was folded into
-        // history. Display only (toApiMessage never sends it back).
-        ...(live?.thinking ? { reasoning: live.thinking } : {}),
-        ...(web ? { web } : {}),
-        ...(outcome.kind === 'done'
-          ? { finish: { reason: outcome.finishReason, usage: outcome.usage, model: outcome.model } }
-          : {}),
-      }, tabId);
+      historyOps.appendMessage(
+        tabState,
+        {
+          id: assistantId,
+          role: 'assistant',
+          content: text,
+          // The reasoning that preceded the answer stays with it — without
+          // this it vanished the moment the stream entry was folded into
+          // history. Display only (toApiMessage never sends it back).
+          ...(live?.thinking ? { reasoning: live.thinking } : {}),
+          ...(web ? { web } : {}),
+          ...(outcome.kind === 'done'
+            ? { finish: { reason: outcome.finishReason, usage: outcome.usage, model: outcome.model } }
+            : {}),
+        },
+        tabId
+      );
       useStreamStore.getState().clear(tabId);
       useTabsStore.getState().setGeneratingForTab(tabId, false);
       // F17: the kept answer is already appended + persisted above, so the
@@ -233,7 +251,9 @@ export async function callAI(messages: ChatMessage[], tabId: number, options: Ca
       // the relay makes their live entry settle instantly instead.
       relayStreamEnd(tabId, {
         kind: 'done',
-        ...(outcome.kind === 'done' ? { finishReason: outcome.finishReason, usage: outcome.usage, model: outcome.model } : {}),
+        ...(outcome.kind === 'done'
+          ? { finishReason: outcome.finishReason, usage: outcome.usage, model: outcome.model }
+          : {}),
       });
       // F16: the first kept answer (done, or a stop/disconnect that already
       // produced text) is the moment the conversation can be titled. The
@@ -276,7 +296,8 @@ export async function callAI(messages: ChatMessage[], tabId: number, options: Ca
     const errorText = outcome.kind === 'error' ? outcome.errorText : t('error.apiFailed');
     const errorKey = outcome.kind === 'error' ? outcome.errorKey : undefined;
     const hist = tabState.conversationHistory;
-    const failedUserMessage = hist.length > 0 && hist[hist.length - 1]!.role === 'user' ? hist[hist.length - 1]! : undefined;
+    const failedUserMessage =
+      hist.length > 0 && hist[hist.length - 1]!.role === 'user' ? hist[hist.length - 1]! : undefined;
     historyOps.rollbackTrailingUserMessage(tabState, tabId);
     useStreamStore.getState().fail(tabId, errorText, failedUserMessage, errorKey);
     useTabsStore.getState().setGeneratingForTab(tabId, false);

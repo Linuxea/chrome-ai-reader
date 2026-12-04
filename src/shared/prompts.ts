@@ -59,7 +59,7 @@ export type PromptKey =
 type PromptTable = Record<PromptKey, string>;
 
 const ZH: PromptTable = {
-  'default': [
+  default: [
     '你是一个 AI 阅读助手。用户正在阅读一篇网页文章，请基于下方提供的文章内容回答用户的问题。',
     '',
     '【回答要求】',
@@ -71,13 +71,7 @@ const ZH: PromptTable = {
   // The article is delivered as a SEPARATE system message (see
   // message-sender.ts) so the rule message stays short and the custom prompt
   // is not buried under thousands of characters of article text.
-  'default.article': [
-    '【文章标题】',
-    '{title}',
-    '',
-    '【文章内容】',
-    '{content}',
-  ].join('\n'),
+  'default.article': ['【文章标题】', '{title}', '', '【文章内容】', '{content}'].join('\n'),
 
   // F17: the fullscreen surface's persona — a PURE chat with no article
   // attached. Same formatting discipline as `default`, minus the page
@@ -133,7 +127,8 @@ const ZH: PromptTable = {
   ].join('\n'),
 
   'explain.full': '请用通俗易懂的语言解释这篇文章的核心概念和论点，必要时补充背景知识。',
-  'explain.quote': '请用通俗易懂的语言解释用户引用的这段内容：它在说什么、涉及哪些概念，必要时结合文章上下文和背景知识。',
+  'explain.quote':
+    '请用通俗易懂的语言解释用户引用的这段内容：它在说什么、涉及哪些概念，必要时结合文章上下文和背景知识。',
 
   'summarize.full': '请总结这篇文章的内容。',
   'summarize.quote': '请总结用户引用的这段内容。',
@@ -144,7 +139,7 @@ const ZH: PromptTable = {
   'keyInfo.full': '请列出这篇文章的关键信息（重要事实、数据、结论与观点）。',
   'keyInfo.quote': '请列出用户引用的这段内容的关键信息（重要事实、数据、结论与观点）。',
 
-  'suggest': [
+  suggest: [
     '你是一个阅读助手。基于对话历史，生成 3 个有深度的后续问题，帮助用户更深入地理解文章内容。',
     '',
     '要求：',
@@ -182,16 +177,19 @@ const ZH: PromptTable = {
   'default.custom': '【补充要求】\n{custom}',
 
   // Prepended to the article when context-builder had to leave paragraphs out.
-  'default.partial': '（文章较长，下面只包含开头和与问题相关的段落，… 表示省略的部分。如果回答需要的内容可能在省略部分，请说明。）',
+  'default.partial':
+    '（文章较长，下面只包含开头和与问题相关的段落，… 表示省略的部分。如果回答需要的内容可能在省略部分，请说明。）',
 
   // Rule added to `default` when citations are on. Paragraphs are labelled
   // [#N] by context-builder; the panel turns [#N] into jump-to-source chips.
   // F4: other tabs attached to a question ({tabs} = multitab.tab blocks).
-  'multitab.context': '用户还附上了以下其他网页，作为这次提问的参考资料（与当前文章一起使用；需要对比时请逐一说明异同，并注明出自哪个网页）：\n\n{tabs}',
+  'multitab.context':
+    '用户还附上了以下其他网页，作为这次提问的参考资料（与当前文章一起使用；需要对比时请逐一说明异同，并注明出自哪个网页）：\n\n{tabs}',
   'multitab.tab': '<page title="{title}" url="{url}">\n{content}\n</page>',
   'multitab.unreadable': '<page title="{title}" url="{url}">（该网页无法读取）</page>',
 
-  'citations.rule': '3. 文章的每一段都以 [#N] 标注编号。回答中依据文章内容的陈述，请在句末用 [#N] 标出出处段落（可以写多个，如 [#3][#7]）；只标注确实支持该陈述的段落，不要编造编号，常识或推断不需要标注。',
+  'citations.rule':
+    '3. 文章的每一段都以 [#N] 标注编号。回答中依据文章内容的陈述，请在句末用 [#N] 标出出处段落（可以写多个，如 [#3][#7]）；只标注确实支持该陈述的段落，不要编造编号，常识或推断不需要标注。',
 
   // F15 web search. Unlike the rules above this is NOT folded into
   // `default`: the worker sends it as its own system message, together with
@@ -202,9 +200,10 @@ const ZH: PromptTable = {
   // question, and this rule is what keeps it from searching when the article
   // already answers (measured live 2026-11-23: 0 of 5 article questions
   // searched, 5 of 5 recency questions did).
-  'websearch.rule': '你可以联网搜索。如果提供了文章，优先依据文章内容回答，文章足以回答时直接回答，不要联网。只有当问题涉及文章之外的信息、文章发布后的最新进展，或文章中的信息可能已过时时，才先联网查证再回答，并说明哪些内容来自文章、哪些来自联网结果。',
+  'websearch.rule':
+    '你可以联网搜索。如果提供了文章，优先依据文章内容回答，文章足以回答时直接回答，不要联网。只有当问题涉及文章之外的信息、文章发布后的最新进展，或文章中的信息可能已过时时，才先联网查证再回答，并说明哪些内容来自文章、哪些来自联网结果。',
 
-  'outline': [
+  outline: [
     '你是一个内容分析专家。请将文章内容分析为结构化大纲。',
     '',
     '要求：',
@@ -302,7 +301,8 @@ const ZH: PromptTable = {
   ].join('\n'),
 
   // Title + description + cover emoji for a generated podcast; the user message is the script.
-  'podcast.meta': 'Generate a captivating title, a short summary description and a cover emoji for this podcast conversation. Return ONLY valid JSON with three keys: "title" (string, max 30 chars), "description" (string, max 100 chars, highlighting the core topic) and "emoji" (exactly ONE emoji that suits the topic and works as the episode cover — an emoji only, no words, no spaces).',
+  'podcast.meta':
+    'Generate a captivating title, a short summary description and a cover emoji for this podcast conversation. Return ONLY valid JSON with three keys: "title" (string, max 30 chars), "description" (string, max 100 chars, highlighting the core topic) and "emoji" (exactly ONE emoji that suits the topic and works as the episode cover — an emoji only, no words, no spaces).',
 
   'podcast.system': [
     '你是一位经验丰富的播客制作人，擅长将复杂内容转化为引人入胜的双人对谈。',
@@ -352,8 +352,8 @@ const ZH: PromptTable = {
 };
 
 const EN: Partial<PromptTable> = {
-  'default': [
-    'You are an AI reading assistant. The user is reading a webpage article. Answer the user\'s questions based on the article content below.',
+  default: [
+    "You are an AI reading assistant. The user is reading a webpage article. Answer the user's questions based on the article content below.",
     '',
     '[Answering requirements]',
     '1. Reply in English unless the user explicitly asks for another language.',
@@ -364,13 +364,7 @@ const EN: Partial<PromptTable> = {
   // The article is delivered as a SEPARATE system message (see
   // message-sender.ts) so the rule message stays short and the custom prompt
   // is not buried under thousands of characters of article text.
-  'default.article': [
-    '[Article title]',
-    '{title}',
-    '',
-    '[Article content]',
-    '{content}',
-  ].join('\n'),
+  'default.article': ['[Article title]', '{title}', '', '[Article content]', '{content}'].join('\n'),
 
   // F17: the fullscreen surface's persona — a PURE chat with no article
   // attached (en mirror of `chat.system`).
@@ -378,7 +372,7 @@ const EN: Partial<PromptTable> = {
     'You are an AI assistant. This is a plain chat interface with no web page attached; answer the user directly.',
     '',
     '[Answer requirements]',
-    '1. Answer in the user\'s language unless they explicitly ask for another.',
+    "1. Answer in the user's language unless they explicitly ask for another.",
     '2. Use Markdown: bullet lists for points (- ), **bold** for key facts, no needless heading levels.',
     '{custom}',
   ].join('\n'),
@@ -392,7 +386,7 @@ const EN: Partial<PromptTable> = {
   'quiz.system': [
     'You are a teacher writing a self-test on the article the user provides, to check real understanding.',
     'Write 5 single-choice questions (4 options each, testing understanding rather than rote recall, with plausible distractors) and 6 flashcards (front: a concept or question, back: a concise answer).',
-    'For each question give the paragraph it rests on (the article\'s [#N] label) and a one-sentence explanation.',
+    "For each question give the paragraph it rests on (the article's [#N] label) and a one-sentence explanation.",
     'Return JSON only: {"questions":[{"question":"…","options":["…","…","…","…"],"answer":0,"explanation":"…","paragraph":3}],"flashcards":[{"front":"…","back":"…"}]}. answer is the 0-based index of the correct option.',
   ].join('\n'),
   'quiz.user': 'Title: {title}\n\n{content}',
@@ -420,19 +414,23 @@ const EN: Partial<PromptTable> = {
     '[Explanation] {explanation}',
   ].join('\n'),
 
-  'explain.full': 'Explain the core concepts and arguments of this article in plain language, adding background where it helps.',
-  'explain.quote': 'Explain the passage the user quoted in plain language: what it says and which concepts it involves, using the article\'s context and background knowledge where it helps.',
+  'explain.full':
+    'Explain the core concepts and arguments of this article in plain language, adding background where it helps.',
+  'explain.quote':
+    "Explain the passage the user quoted in plain language: what it says and which concepts it involves, using the article's context and background knowledge where it helps.",
 
   'summarize.full': 'Please summarize this article.',
   'summarize.quote': 'Please summarize the content the user quoted.',
 
   'translate.full': 'Translate this article into English; if the source is already in English, translate into Chinese.',
-  'translate.quote': 'Translate the content the user quoted into English; if the source is already in English, translate into Chinese.',
+  'translate.quote':
+    'Translate the content the user quoted into English; if the source is already in English, translate into Chinese.',
 
   'keyInfo.full': 'List the key information from this article (important facts, data, conclusions, and viewpoints).',
-  'keyInfo.quote': 'List the key information from the content the user quoted (important facts, data, conclusions, and viewpoints).',
+  'keyInfo.quote':
+    'List the key information from the content the user quoted (important facts, data, conclusions, and viewpoints).',
 
-  'suggest': [
+  suggest: [
     'You are a reading assistant. Based on the conversation history, generate 3 in-depth follow-up questions to help the user better understand the article.',
     '',
     'Requirements:',
@@ -451,7 +449,7 @@ const EN: Partial<PromptTable> = {
     '',
     'Output ONLY one JSON object of the form {"title": "title text"} and nothing else.',
     'Requirements:',
-    '1. At most 40 characters; use the conversation\'s primary language.',
+    "1. At most 40 characters; use the conversation's primary language.",
     '2. No quotation marks or wrapping symbols, and no trailing punctuation.',
     '3. Prefer what the conversation is actually about (a concept, event or question) over generic words like "question" or "reading".',
   ].join('\n'),
@@ -464,27 +462,31 @@ const EN: Partial<PromptTable> = {
 
   'default.custom': '[Additional requirements]\n{custom}',
 
-  'default.partial': '(The article is long: below are its opening and the paragraphs relevant to the question; … marks omitted parts. Say so if the answer may be in an omitted part.)',
+  'default.partial':
+    '(The article is long: below are its opening and the paragraphs relevant to the question; … marks omitted parts. Say so if the answer may be in an omitted part.)',
 
-  'multitab.context': 'The user also attached these other web pages as material for this question (use them together with the current article; when comparing, go through similarities and differences and say which page each point comes from):\n\n{tabs}',
+  'multitab.context':
+    'The user also attached these other web pages as material for this question (use them together with the current article; when comparing, go through similarities and differences and say which page each point comes from):\n\n{tabs}',
   'multitab.tab': '<page title="{title}" url="{url}">\n{content}\n</page>',
   'multitab.unreadable': '<page title="{title}" url="{url}">(this page could not be read)</page>',
 
-  'citations.rule': '3. Every paragraph of the article is labelled [#N]. When a statement in your answer rests on the article, end that sentence with the paragraph label(s) it comes from, e.g. [#3][#7]. Only cite paragraphs that actually support the statement, never invent labels, and do not cite general knowledge or your own inferences.',
+  'citations.rule':
+    '3. Every paragraph of the article is labelled [#N]. When a statement in your answer rests on the article, end that sentence with the paragraph label(s) it comes from, e.g. [#3][#7]. Only cite paragraphs that actually support the statement, never invent labels, and do not cite general knowledge or your own inferences.',
 
   // F15 web search — see the note on the zh variant.
-  'websearch.rule': 'You can search the web. If an article is provided, answer from it first, and do not search when it is enough. Search only when the question needs information beyond the article, needs what happened after the article was published, or the article may be out of date; then check the web before answering, and say which parts come from the article and which from the web.',
+  'websearch.rule':
+    'You can search the web. If an article is provided, answer from it first, and do not search when it is enough. Search only when the question needs information beyond the article, needs what happened after the article was published, or the article may be out of date; then check the web before answering, and say which parts come from the article and which from the web.',
 
-  'outline': [
+  outline: [
     'You are a content analysis expert. Analyze the article content into a structured outline.',
     '',
     'Requirements:',
-    '1. Generate 2-5 top-level sections, each with 0-4 subsections; do not go deeper (subsections\' children must be an empty array).',
+    "1. Generate 2-5 top-level sections, each with 0-4 subsections; do not go deeper (subsections' children must be an empty array).",
     '2. For each section node, provide:',
     '   - "summary": core argument (1-2 sentences)',
     '   - "data": key data points list (numbers, metrics, comparisons; empty array if none)',
     '   - "quote": most relevant original passage (verbatim, do not rewrite)',
-    '3. Section headings should reflect the article\'s logical structure, not simply restate original headings.',
+    "3. Section headings should reflect the article's logical structure, not simply restate original headings.",
     '4. "quote" must be a real contiguous sentence from the article; never paraphrase or shorten.',
     '',
     'Return strictly in the following JSON format, with no other text:',
@@ -520,7 +522,7 @@ const EN: Partial<PromptTable> = {
     '',
     'Requirements:',
     '1. Only annotate points that are genuinely worthwhile — quality over quantity. If nothing in a passage merits annotation, do not invent any.',
-    '2. Each annotation\'s quote must be a real contiguous sentence from the passage (verbatim; never rewrite or shorten).',
+    "2. Each annotation's quote must be a real contiguous sentence from the passage (verbatim; never rewrite or shorten).",
     '3. Keep each comment to 1-2 sentences: sharp, specific, informative. No platitudes.',
     '',
     'Output format:',
@@ -587,11 +589,7 @@ export const REMINDER_LANGUAGE: Record<Lang, string> = { zh: '中文', en: 'Engl
  * `'zh'`, matching how the rest of the codebase treats the language flag.
  * Missing keys for the requested language fall back to the `zh` variant.
  */
-export function getPrompt(
-  key: PromptKey,
-  lang: string = 'zh',
-  params?: Record<string, string>,
-): string {
+export function getPrompt(key: PromptKey, lang: string = 'zh', params?: Record<string, string>): string {
   const resolvedLang: Lang = lang === 'en' ? 'en' : 'zh';
   const text = TABLES[resolvedLang]?.[key] ?? ZH[key] ?? key;
   if (!params) return text;

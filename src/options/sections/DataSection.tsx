@@ -20,15 +20,10 @@ import {
 import { useSettingsStore } from '../settings-store';
 import { SectionCard } from '../components/SectionCard';
 import { ToggleRow } from '../components/ToggleRow';
-import {
-  BACKUP_FIELDS,
-  buildExportData,
-  isBackupFile,
-  planImport,
-} from '../lib/backup';
+import { BACKUP_FIELDS, buildExportData, isBackupFile, planImport } from '../lib/backup';
 
 export function DataSection() {
-  useSettingsStore(s => s.lang);
+  useSettingsStore((s) => s.lang);
   const [includeSecrets, setIncludeSecrets] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -40,7 +35,7 @@ export function DataSection() {
     downloadFile(
       JSON.stringify(data, null, 2),
       `ai-reader-settings-${new Date().toISOString().slice(0, 10)}.json`,
-      'application/json',
+      'application/json'
     );
     useSettingsStore.getState().pushStatus(t('status.exported'), 'success');
   };
@@ -107,18 +102,14 @@ export function DataSection() {
           type="file"
           accept=".json"
           hidden
-          onChange={e => {
+          onChange={(e) => {
             const file = e.target.files?.[0];
             if (file) void onImportFile(file);
             e.target.value = ''; // allow re-selecting the same file
           }}
         />
       </div>
-      <ToggleRow
-        label={t('settings.data.includeSecrets')}
-        checked={includeSecrets}
-        onChange={setIncludeSecrets}
-      />
+      <ToggleRow label={t('settings.data.includeSecrets')} checked={includeSecrets} onChange={setIncludeSecrets} />
     </SectionCard>
   );
 }

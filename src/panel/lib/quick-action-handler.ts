@@ -33,8 +33,12 @@ export async function handleQuickAction(action: string): Promise<void> {
   const hasSelection = selectedText && selectedText.trim().length > 0;
 
   const actionPrompts: Record<string, string> = {
-    summarize: hasSelection ? getPrompt('summarize.quote', getCurrentLang()) : getPrompt('summarize.full', getCurrentLang()),
-    translate: hasSelection ? getPrompt('translate.quote', getCurrentLang()) : getPrompt('translate.full', getCurrentLang()),
+    summarize: hasSelection
+      ? getPrompt('summarize.quote', getCurrentLang())
+      : getPrompt('summarize.full', getCurrentLang()),
+    translate: hasSelection
+      ? getPrompt('translate.quote', getCurrentLang())
+      : getPrompt('translate.full', getCurrentLang()),
     keyInfo: hasSelection ? getPrompt('keyInfo.quote', getCurrentLang()) : getPrompt('keyInfo.full', getCurrentLang()),
     explain: hasSelection ? getPrompt('explain.quote', getCurrentLang()) : getPrompt('explain.full', getCurrentLang()),
   };

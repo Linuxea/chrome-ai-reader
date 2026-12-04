@@ -52,7 +52,9 @@ export function migrateLegacyChats(): Promise<void> {
       for (const chat of legacy) if (chat && typeof chat.id === 'string') await dbPut('chats', chat);
       await chrome.storage.local.remove(LEGACY_CHATS_KEY);
     })();
-    _migration.catch(() => { _migration = null; });
+    _migration.catch(() => {
+      _migration = null;
+    });
   }
   return _migration;
 }

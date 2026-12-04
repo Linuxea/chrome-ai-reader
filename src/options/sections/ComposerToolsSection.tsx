@@ -18,30 +18,27 @@ const TOOL_LABEL_KEYS: Record<ComposerToolId, string> = {
 };
 
 export function ComposerToolsSection() {
-  useSettingsStore(s => s.lang);
-  const composerTools = useSettingsStore(s => s.composerTools);
-  const setComposerTools = useSettingsStore(s => s.setComposerTools);
+  useSettingsStore((s) => s.lang);
+  const composerTools = useSettingsStore((s) => s.composerTools);
+  const setComposerTools = useSettingsStore((s) => s.setComposerTools);
 
   const toggleTool = (id: ComposerToolId, shown: boolean) => {
     // Keep COMPOSER_TOOL_IDS order — the panel renders by it.
     const next = shown
-      ? COMPOSER_TOOL_IDS.filter(tool => tool === id || composerTools.includes(tool))
-      : composerTools.filter(tool => tool !== id);
+      ? COMPOSER_TOOL_IDS.filter((tool) => tool === id || composerTools.includes(tool))
+      : composerTools.filter((tool) => tool !== id);
     setComposerTools(next);
   };
 
   return (
     <SectionCard title={t('settings.composerTools')}>
-      <p
-        className="field-hint"
-        dangerouslySetInnerHTML={{ __html: t('settings.composerTools.hint') }}
-      />
-      {COMPOSER_TOOL_IDS.map(id => (
+      <p className="field-hint" dangerouslySetInnerHTML={{ __html: t('settings.composerTools.hint') }} />
+      {COMPOSER_TOOL_IDS.map((id) => (
         <ToggleRow
           key={id}
           label={t(TOOL_LABEL_KEYS[id])}
           checked={composerTools.includes(id)}
-          onChange={v => toggleTool(id, v)}
+          onChange={(v) => toggleTool(id, v)}
         />
       ))}
     </SectionCard>

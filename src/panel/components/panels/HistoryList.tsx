@@ -25,7 +25,9 @@ export function HistoryList({ onLoaded }: { onLoaded?: () => void } = {}) {
     return () => clearTimeout(timer);
   }, [armedId]);
 
-  const refresh = () => { void listChatHistory().then(setChats); };
+  const refresh = () => {
+    void listChatHistory().then(setChats);
+  };
   useEffect(refresh, []);
 
   if (chats === null) return <div className="sheet-empty">…</div>;
@@ -33,11 +35,15 @@ export function HistoryList({ onLoaded }: { onLoaded?: () => void } = {}) {
 
   return (
     <>
-      {chats.map(chat => (
+      {chats.map((chat) => (
         <div key={chat.id} className="history-item">
           <button
             className={`history-item-main${chat.id === activeChatId ? ' active' : ''}`}
-            onClick={() => { void loadChat(chat.id).then(ok => { if (ok) onLoaded?.(); }); }}
+            onClick={() => {
+              void loadChat(chat.id).then((ok) => {
+                if (ok) onLoaded?.();
+              });
+            }}
           >
             <MessageSquare size={13} className="history-item-icon" />
             <span className="history-item-title">{chat.title}</span>

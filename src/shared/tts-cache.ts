@@ -25,7 +25,9 @@ import { TTS_AUDIO_PARAMS, type TTSSynthVoice } from './tts-params';
 export const TTS_CACHE_CAP_BYTES = 150 * 1024 * 1024;
 let _capBytes = TTS_CACHE_CAP_BYTES;
 /** Test seam: shrink the cap to exercise LRU pruning without 150MB of blobs. */
-export function __setTtsCacheCapForTesting(bytes: number): void { _capBytes = bytes; }
+export function __setTtsCacheCapForTesting(bytes: number): void {
+  _capBytes = bytes;
+}
 /** Prune down to this fraction of the cap (hysteresis). */
 const PRUNE_TARGET_RATIO = 0.9;
 const META_KEY = '__meta__';
@@ -46,8 +48,12 @@ interface TTSMetaRecord {
 /** Stable cache key for one segment's audio (model + voice + audio params + exact text). */
 export async function ttsCacheKey(voice: TTSSynthVoice, text: string): Promise<string> {
   const input = [
-    voice.modelId, voice.voiceId, TTS_AUDIO_PARAMS.format,
-    String(TTS_AUDIO_PARAMS.sampleRate), String(TTS_AUDIO_PARAMS.bitRate), text,
+    voice.modelId,
+    voice.voiceId,
+    TTS_AUDIO_PARAMS.format,
+    String(TTS_AUDIO_PARAMS.sampleRate),
+    String(TTS_AUDIO_PARAMS.bitRate),
+    text,
   ].join('\u0000');
   return digestHex(input);
 }
@@ -57,8 +63,10 @@ async function digestHex(input: string): Promise<string> {
   if (subtle) {
     try {
       const buf = await subtle.digest('SHA-256', new TextEncoder().encode(input));
-      return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
-    } catch { /* fall through to the deterministic fallback */ }
+      return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+    } catch {
+      /* fall through to the deterministic fallback */
+    }
   }
   // Non-secure contexts / minimal test environments: deterministic 4×FNV-1a.
   // Only needs uniqueness-per-input, not cryptographic strength.
@@ -102,7 +110,9 @@ export async function putSegmentAudio(key: string, blob: Blob): Promise<void> {
     await dbPut('ttsAudio', rec);
     if (delta !== 0) await addMetaBytes(delta);
     await pruneIfOverCap();
-  } catch { /* quota / storage failure — the cache is best-effort */ }
+  } catch {
+    /* quota / storage failure — the cache is best-effort */
+  }
 }
 
 async function readMetaBytes(): Promise<number> {
@@ -130,12 +140,20 @@ async function pruneIfOverCap(): Promise<void> {
     const db = await openDB();
     await new Promise<void>((resolve) => {
       let settled = false;
-      const done = () => { if (!settled) { settled = true; resolve(); } };
+      const done = () => {
+        if (!settled) {
+          settled = true;
+          resolve();
+        }
+      };
       const tx = db.transaction('ttsAudio', 'readwrite');
       const req = tx.objectStore('ttsAudio').index('lastUsedAt').openCursor();
       req.onsuccess = () => {
         const cursor = req.result;
-        if (!cursor || total - freed <= target) { done(); return; }
+        if (!cursor || total - freed <= target) {
+          done();
+          return;
+        }
         const rec = cursor.value as TTSSegmentRecord;
         if (rec && rec.key !== META_KEY) {
           freed += rec.bytes || 0;
@@ -146,7 +164,9 @@ async function pruneIfOverCap(): Promise<void> {
       req.onerror = () => done();
       tx.onabort = () => done();
     });
-  } catch { /* pruning is best-effort */ }
+  } catch {
+    /* pruning is best-effort */
+  }
   if (freed > 0) await addMetaBytes(-freed).catch(() => {});
 }
 

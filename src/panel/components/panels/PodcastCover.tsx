@@ -13,19 +13,33 @@ import { Podcast as PodcastIcon } from 'lucide-react';
 
 export type CoverState = 'idle' | 'playing' | 'generating';
 
-export function PodcastCover({ size = 48, state, emoji }: { size?: number; state: CoverState; emoji?: string }): JSX.Element {
+export function PodcastCover({
+  size = 48,
+  state,
+  emoji,
+}: {
+  size?: number;
+  state: CoverState;
+  emoji?: string;
+}): JSX.Element {
   const glyph = Math.round(size * 0.46);
   return (
     <span className={`podcast-cover-wrap is-${state}`} style={{ width: size, height: size }}>
       <span className={`podcast-cover is-${state}`} aria-hidden="true">
         {emoji ? (
-          <span className="podcast-cover-emoji" style={{ fontSize: glyph }}>{emoji}</span>
+          <span className="podcast-cover-emoji" style={{ fontSize: glyph }}>
+            {emoji}
+          </span>
         ) : (
           <PodcastIcon size={glyph} strokeWidth={1.9} />
         )}
       </span>
       {state === 'playing' && (
-        <span className="podcast-eq podcast-cover-eq" aria-hidden="true"><i /><i /><i /></span>
+        <span className="podcast-eq podcast-cover-eq" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+        </span>
       )}
     </span>
   );

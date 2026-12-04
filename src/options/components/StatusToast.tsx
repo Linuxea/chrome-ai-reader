@@ -9,8 +9,8 @@ import { useSettingsStore } from '../settings-store';
 const TOAST_MS = 3000;
 
 export function StatusToast() {
-  const status = useSettingsStore(s => s.status);
-  const clearStatus = useSettingsStore(s => s.clearStatus);
+  const status = useSettingsStore((s) => s.status);
+  const clearStatus = useSettingsStore((s) => s.clearStatus);
 
   useEffect(() => {
     if (!status) return;

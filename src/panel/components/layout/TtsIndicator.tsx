@@ -16,10 +16,10 @@ function fmt(sec: number): string {
  * to a single line (narrow-panel guard in CSS).
  */
 export function TtsIndicator() {
-  const playing = useTTSStore(s => s.playing);
-  const audioStarted = useTTSStore(s => s.audioStarted);
-  const progress = useTTSStore(s => s.progress);
-  const rate = useTTSStore(s => s.rate);
+  const playing = useTTSStore((s) => s.playing);
+  const audioStarted = useTTSStore((s) => s.audioStarted);
+  const progress = useTTSStore((s) => s.progress);
+  const rate = useTTSStore((s) => s.rate);
 
   return (
     <AnimatePresence initial={false}>
@@ -35,7 +35,9 @@ export function TtsIndicator() {
           <Volume2 size={13} className={`flex-shrink-0${audioStarted ? '' : ' tts-pulsing'}`} />
           <span className="tts-indicator-label">{t('tts.reading')}</span>
           {audioStarted && progress && (
-            <span className="tts-indicator-progress">{fmt(progress.position)} / {fmt(progress.end)}</span>
+            <span className="tts-indicator-progress">
+              {fmt(progress.position)} / {fmt(progress.end)}
+            </span>
           )}
           <button className="tts-rate" onClick={cycleTTSRate} title={t('tts.speed')}>
             {rate}×

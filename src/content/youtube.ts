@@ -10,8 +10,13 @@
  */
 
 import {
-  youtubeVideoId, parseCaptionTracks, pickCaptionTrack, cuesFromJson3, cuesFromXml,
-  transcriptParagraphs, type Cue,
+  youtubeVideoId,
+  parseCaptionTracks,
+  pickCaptionTrack,
+  cuesFromJson3,
+  cuesFromXml,
+  transcriptParagraphs,
+  type Cue,
 } from '../shared/youtube';
 
 export interface Transcript {
@@ -39,7 +44,10 @@ export function cuesFromTranscriptPanel(root: ParentNode = document): Cue[] {
 }
 
 /** The current video's transcript, or null when it has none we can reach. */
-export async function fetchYouTubeTranscript(url = location.href, lang = navigator.language || 'en'): Promise<Transcript | null> {
+export async function fetchYouTubeTranscript(
+  url = location.href,
+  lang = navigator.language || 'en'
+): Promise<Transcript | null> {
   if (!youtubeVideoId(url)) return null;
   try {
     const track = pickCaptionTrack(parseCaptionTracks(await fetchText(url)), lang);

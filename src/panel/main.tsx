@@ -21,7 +21,5 @@ const fullscreenTabId = Number(params.get('tab'));
 const isFullscreen = params.get('full') === '1' && Number.isInteger(fullscreenTabId) && fullscreenTabId > 0;
 
 createRoot(rootEl).render(
-  <StrictMode>
-    {isFullscreen ? <FullscreenApp bindTabId={fullscreenTabId} /> : <App />}
-  </StrictMode>,
+  <StrictMode>{isFullscreen ? <FullscreenApp bindTabId={fullscreenTabId} /> : <App />}</StrictMode>
 );

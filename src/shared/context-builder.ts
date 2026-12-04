@@ -34,8 +34,17 @@ export interface PageContext {
 
 /** Split plain text into paragraphs (blank lines, else single lines), merging tiny fragments. */
 export function splitParagraphs(text: string, minChars = 40): string[] {
-  const blocks = text.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean);
-  const raw = blocks.length > 1 ? blocks : text.split(/\n/).map((b) => b.trim()).filter(Boolean);
+  const blocks = text
+    .split(/\n\s*\n/)
+    .map((b) => b.trim())
+    .filter(Boolean);
+  const raw =
+    blocks.length > 1
+      ? blocks
+      : text
+          .split(/\n/)
+          .map((b) => b.trim())
+          .filter(Boolean);
   const out: string[] = [];
   for (const p of raw) {
     const clean = p.replace(/\s+/g, ' ');
@@ -46,9 +55,47 @@ export function splitParagraphs(text: string, minChars = 40): string[] {
 }
 
 const STOPWORDS = new Set([
-  'the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'on', 'for', 'is', 'are', 'was', 'were', 'be', 'it', 'this', 'that',
-  'what', 'which', 'who', 'how', 'why', 'when', 'does', 'do', 'did', 'with', 'about', 'from', 'as', 'by', 'at', 'can',
-  'please', 'me', 'you', 'i', 'article', 'page', 'text',
+  'the',
+  'a',
+  'an',
+  'and',
+  'or',
+  'of',
+  'to',
+  'in',
+  'on',
+  'for',
+  'is',
+  'are',
+  'was',
+  'were',
+  'be',
+  'it',
+  'this',
+  'that',
+  'what',
+  'which',
+  'who',
+  'how',
+  'why',
+  'when',
+  'does',
+  'do',
+  'did',
+  'with',
+  'about',
+  'from',
+  'as',
+  'by',
+  'at',
+  'can',
+  'please',
+  'me',
+  'you',
+  'i',
+  'article',
+  'page',
+  'text',
 ]);
 
 /** Terms for matching: lowercase latin words / numbers, and CJK character bigrams. */
@@ -83,7 +130,7 @@ export function scoreParagraphs(paragraphs: string[], query: string): number[] {
       const f = tf.get(t);
       if (!f) continue;
       const idf = Math.log(1 + (N - (df.get(t) ?? 0) + 0.5) / ((df.get(t) ?? 0) + 0.5));
-      score += idf * (f * (k1 + 1)) / (f + k1 * (1 - b + b * d.length / avgLen));
+      score += (idf * (f * (k1 + 1))) / (f + k1 * (1 - b + (b * d.length) / avgLen));
     }
     return score;
   });
@@ -96,7 +143,11 @@ export function buildPageContext(paragraphs: string[], question: string, budget 
   const cost = paragraphs.map((p, i) => label(i, p).length + 2);
   const total = cost.reduce((s, c) => s + c, 0);
   if (total <= budget) {
-    return { text: paragraphs.map((p, i) => label(i, p)).join('\n\n'), partial: false, included: paragraphs.map((_, i) => i) };
+    return {
+      text: paragraphs.map((p, i) => label(i, p)).join('\n\n'),
+      partial: false,
+      included: paragraphs.map((_, i) => i),
+    };
   }
 
   const chosen = new Set<number>();
@@ -114,7 +165,10 @@ export function buildPageContext(paragraphs: string[], question: string, budget 
 
   // 2. Relevant paragraphs with a neighbour each side — or an even sample.
   const scores = scoreParagraphs(paragraphs, question);
-  const ranked = scores.map((s, i) => [s, i] as const).filter(([s]) => s > 0).sort((a, b) => b[0] - a[0]);
+  const ranked = scores
+    .map((s, i) => [s, i] as const)
+    .filter(([s]) => s > 0)
+    .sort((a, b) => b[0] - a[0]);
   if (ranked.length) {
     for (const [, i] of ranked) {
       take(i);
@@ -143,14 +197,19 @@ export function buildPageContext(paragraphs: string[], question: string, budget 
 }
 
 const size = (m: ChatMessage): number =>
-  typeof m.content === 'string' ? m.content.length : m.content.reduce((s, p) => s + (p.type === 'text' ? p.text.length : 1000), 0);
+  typeof m.content === 'string'
+    ? m.content.length
+    : m.content.reduce((s, p) => s + (p.type === 'text' ? p.text.length : 1000), 0);
 
 /**
  * The newest history messages that fit `budget`, oldest first. Whole
  * messages only; the result never starts with an assistant turn (a dangling
  * answer without its question confuses models and Anthropic rejects it).
  */
-export function trimHistory(history: ChatMessage[], budget = HISTORY_BUDGET_CHARS): { messages: ChatMessage[]; dropped: number } {
+export function trimHistory(
+  history: ChatMessage[],
+  budget = HISTORY_BUDGET_CHARS
+): { messages: ChatMessage[]; dropped: number } {
   let used = 0;
   let start = history.length;
   for (let i = history.length - 1; i >= 0; i--) {

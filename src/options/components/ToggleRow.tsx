@@ -21,7 +21,7 @@ export function ToggleRow({
       <label className="toggle-label">
         <span className="toggle-text">{label}</span>
         <span className="switch">
-          <input type="checkbox" checked={checked} onChange={e => onChange(e.target.checked)} />
+          <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
           <span className="switch-track" aria-hidden>
             <span className="switch-knob" />
           </span>

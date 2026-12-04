@@ -28,7 +28,10 @@ export function collectChunks(root: Document | HTMLElement = document): Collecte
   let container: ParentNode | null = null;
   for (const sel of CONTAINER_SELECTORS) {
     const found = (doc as Document).querySelector?.(sel) ?? null;
-    if (found) { container = found; break; }
+    if (found) {
+      container = found;
+      break;
+    }
   }
   if (!container) container = (doc as Document).body ?? null;
   if (!container) return [];
@@ -74,7 +77,8 @@ export function buildChunkContext(chunks: CollectedChunk[], index: number): stri
     include.add(i);
     headChars += chunks[i].text.length;
   }
-  for (let i = Math.max(0, index - CONTEXT_NEIGHBORS); i <= Math.min(chunks.length - 1, index + CONTEXT_NEIGHBORS); i++) include.add(i);
+  for (let i = Math.max(0, index - CONTEXT_NEIGHBORS); i <= Math.min(chunks.length - 1, index + CONTEXT_NEIGHBORS); i++)
+    include.add(i);
 
   const parts: string[] = [];
   let prev = -1;
@@ -83,7 +87,10 @@ export function buildChunkContext(chunks: CollectedChunk[], index: number): stri
     if (prev !== -1 && i !== prev + 1) parts.push('…');
     const piece = `[#${i}] ${chunks[i].text}`;
     // Past the cap only the target itself is still added.
-    if (total + piece.length > CONTEXT_MAX_CHARS && i !== index) { prev = i; continue; }
+    if (total + piece.length > CONTEXT_MAX_CHARS && i !== index) {
+      prev = i;
+      continue;
+    }
     parts.push(piece);
     total += piece.length;
     prev = i;

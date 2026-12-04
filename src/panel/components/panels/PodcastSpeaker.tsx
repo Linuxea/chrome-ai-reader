@@ -26,7 +26,15 @@ export function speakerClass(label: string): string {
  * A round's avatar: the role's first character on the role's colour. Decorative
  * — the role name is printed next to every line.
  */
-export function SpeakerAvatar({ label, speaking, size = 24 }: { label: string; speaking?: boolean; size?: number }): JSX.Element {
+export function SpeakerAvatar({
+  label,
+  speaking,
+  size = 24,
+}: {
+  label: string;
+  speaking?: boolean;
+  size?: number;
+}): JSX.Element {
   return (
     <span
       className={`podcast-avatar ${speakerClass(label)}${speaking ? ' is-speaking' : ''}`}

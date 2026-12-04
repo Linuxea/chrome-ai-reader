@@ -38,7 +38,12 @@ function userContent(content: string | MessageContentPart[]): string | Block[] {
 }
 
 function textOf(content: ChatMessage['content']): string {
-  return typeof content === 'string' ? content : content.filter((p) => p.type === 'text').map((p) => (p as { text: string }).text).join('\n');
+  return typeof content === 'string'
+    ? content
+    : content
+        .filter((p) => p.type === 'text')
+        .map((p) => (p as { text: string }).text)
+        .join('\n');
 }
 
 /** Map provider-neutral history to Anthropic's `system` + `messages`. */
@@ -46,7 +51,10 @@ export function toAnthropicMessages(messages: ChatMessage[]): { system: string; 
   const system: string[] = [];
   const out: Message[] = [];
   for (const m of messages) {
-    if (m.role === 'system') { system.push(textOf(m.content)); continue; }
+    if (m.role === 'system') {
+      system.push(textOf(m.content));
+      continue;
+    }
     if (m.role === 'assistant') {
       out.push({ role: 'assistant', content: textOf(m.content) });
       continue;
@@ -72,10 +80,16 @@ function maxTokensFor(model: string): number {
 
 function mapStop(reason: string | null | undefined): FinishReason {
   switch (reason) {
-    case 'end_turn': case 'stop_sequence': return 'stop';
-    case 'max_tokens': case 'model_context_window_exceeded': return 'length';
-    case 'refusal': return 'refusal';
-    default: return 'other';
+    case 'end_turn':
+    case 'stop_sequence':
+      return 'stop';
+    case 'max_tokens':
+    case 'model_context_window_exceeded':
+      return 'length';
+    case 'refusal':
+      return 'refusal';
+    default:
+      return 'other';
   }
 }
 
@@ -83,7 +97,9 @@ function mapStop(reason: string | null | undefined): FinishReason {
 export function buildAnthropicParams(req: ChatRequest, apiBase: string): Record<string, unknown> {
   const { system, messages } = toAnthropicMessages(req.messages);
   const params: Record<string, unknown> = { model: req.model, max_tokens: maxTokensFor(req.model), messages };
-  const sys = req.jsonMode ? [system, 'Respond with a single JSON object and nothing else.'].filter(Boolean).join('\n\n') : system;
+  const sys = req.jsonMode
+    ? [system, 'Respond with a single JSON object and nothing else.'].filter(Boolean).join('\n\n')
+    : system;
   if (sys) params.system = sys;
   if (supportsAdaptiveThinking(req.model)) params.thinking = { type: 'adaptive', display: 'summarized' };
   if (usesRefusalFallback(req.model, apiBase)) {
@@ -95,12 +111,19 @@ export function buildAnthropicParams(req: ChatRequest, apiBase: string): Record<
 
 export const anthropicProvider: ChatProvider = {
   async *stream(config: ProviderConfig, req: ChatRequest, signal: AbortSignal): AsyncIterable<ChatDelta> {
-    const client = new Anthropic({ apiKey: config.apiKey, baseURL: config.apiBase, dangerouslyAllowBrowser: true, maxRetries: 1 });
+    const client = new Anthropic({
+      apiKey: config.apiKey,
+      baseURL: config.apiBase,
+      dangerouslyAllowBrowser: true,
+      maxRetries: 1,
+    });
     const params = buildAnthropicParams(req, config.apiBase);
 
     let stream: ReturnType<typeof client.beta.messages.stream>;
     try {
-      stream = client.beta.messages.stream(params as unknown as Parameters<typeof client.beta.messages.stream>[0], { signal });
+      stream = client.beta.messages.stream(params as unknown as Parameters<typeof client.beta.messages.stream>[0], {
+        signal,
+      });
     } catch (e) {
       throw new ProviderError((e as Error).message);
     }
@@ -112,7 +135,10 @@ export const anthropicProvider: ChatProvider = {
       for await (const event of stream) {
         switch (event.type) {
           case 'message_start':
-            usage = { inputTokens: event.message.usage?.input_tokens ?? 0, outputTokens: event.message.usage?.output_tokens ?? 0 };
+            usage = {
+              inputTokens: event.message.usage?.input_tokens ?? 0,
+              outputTokens: event.message.usage?.output_tokens ?? 0,
+            };
             break;
           case 'content_block_delta': {
             const d = event.delta as { type: string; text?: string; thinking?: string };

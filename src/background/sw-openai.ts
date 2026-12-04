@@ -1,7 +1,6 @@
 import { streamToPort } from './chat-runner';
 import type { ChatMessage } from '../shared/types';
 
-
 interface StreamOptions {
   response_format?: Record<string, unknown>;
   temperature?: number;
@@ -14,7 +13,11 @@ interface StreamOptions {
  * Provider, model routing, timeouts, usage and web search live in
  * chat-runner.ts.
  */
-export async function callOpenAI(messages: ChatMessage[], port: chrome.runtime.Port, options?: StreamOptions): Promise<void> {
+export async function callOpenAI(
+  messages: ChatMessage[],
+  port: chrome.runtime.Port,
+  options?: StreamOptions
+): Promise<void> {
   await streamToPort(port, {
     messages,
     temperature: options?.temperature,
@@ -33,4 +36,3 @@ export async function callSuggestQuestions(messages: ChatMessage[], port: chrome
     noKeyErrorKey: 'error.noApiKeySuggest',
   });
 }
-

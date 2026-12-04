@@ -86,7 +86,7 @@ export async function rasterizeElement(
   el: HTMLElement,
   width: number,
   height: number,
-  scale: number = PNG_SCALE,
+  scale: number = PNG_SCALE
 ): Promise<Blob> {
   const html = new XMLSerializer().serializeToString(el);
   const svg =
@@ -102,10 +102,7 @@ export async function rasterizeElement(
   if (!ctx) throw new Error('canvas 2d context unavailable');
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
   return await new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('canvas.toBlob produced nothing'))),
-      'image/png',
-    );
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('canvas.toBlob produced nothing'))), 'image/png');
   });
 }
 

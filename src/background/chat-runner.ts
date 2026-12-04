@@ -70,18 +70,34 @@ export async function resolveProvider(noKeyErrorKey = 'error.noApiKey'): Promise
   const lang: Lang = s.language === 'en' ? 'en' : 'zh';
   return {
     ok: true,
-    value: { provider: anthropic ? anthropicProvider : openaiProvider, config: { apiKey: s.apiKey, apiBase }, model, lang },
+    value: {
+      provider: anthropic ? anthropicProvider : openaiProvider,
+      config: { apiKey: s.apiKey, apiBase },
+      model,
+      lang,
+    },
   };
 }
 
 /** Aborts `controller` when no activity is reported for IDLE_TIMEOUT_MS. */
-function idleWatchdog(controller: AbortController): { kick: () => void; pause: () => void; stop: () => void; fired: () => boolean } {
+function idleWatchdog(controller: AbortController): {
+  kick: () => void;
+  pause: () => void;
+  stop: () => void;
+  fired: () => boolean;
+} {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let didFire = false;
-  const stop = () => { if (timer) clearTimeout(timer); timer = null; };
+  const stop = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  };
   const kick = () => {
     stop();
-    timer = setTimeout(() => { didFire = true; controller.abort(); }, IDLE_TIMEOUT_MS);
+    timer = setTimeout(() => {
+      didFire = true;
+      controller.abort();
+    }, IDLE_TIMEOUT_MS);
   };
   return { kick, pause: stop, stop, fired: () => didFire };
 }
@@ -92,12 +108,18 @@ function idleWatchdog(controller: AbortController): { kick: () => void; pause: (
  */
 export async function streamToPort(port: chrome.runtime.Port, opts: RunOptions): Promise<void> {
   const resolved = await resolveProvider(opts.noKeyErrorKey);
-  if (!resolved.ok) { safePostMessage(port, { type: 'error', errorKey: resolved.errorKey }); return; }
+  if (!resolved.ok) {
+    safePostMessage(port, { type: 'error', errorKey: resolved.errorKey });
+    return;
+  }
   const { provider, config, model, lang } = resolved.value;
 
   const controller = new AbortController();
   let portGone = false;
-  const onDisconnect = () => { portGone = true; controller.abort(); };
+  const onDisconnect = () => {
+    portGone = true;
+    controller.abort();
+  };
   port.onDisconnect.addListener(onDisconnect);
   const watchdog = idleWatchdog(controller);
 
@@ -113,25 +135,36 @@ export async function streamToPort(port: chrome.runtime.Port, opts: RunOptions):
       jsonMode: opts.jsonMode,
       // F15: the rule and the date reminder are built here, in the worker,
       // because only it knows the tool will actually be declared.
-      ...(opts.webSearch ? { webSearch: { rule: getPrompt('websearch.rule', lang), reminder: buildLatestReminder(lang) } } : {}),
+      ...(opts.webSearch
+        ? { webSearch: { rule: getPrompt('websearch.rule', lang), reminder: buildLatestReminder(lang) } }
+        : {}),
     };
     for (let attempt = 1; ; attempt++) {
       // Every attempt starts clean: a retried one must not inherit the dead
       // attempt's finish reason / usage / web record.
       let textStarted = false;
-      finish = 'stop'; usage = undefined; web = undefined;
+      finish = 'stop';
+      usage = undefined;
+      web = undefined;
       try {
         watchdog.kick();
         for await (const delta of provider.stream(config, req, controller.signal)) {
           watchdog.kick();
-          if (delta.type === 'text') { textStarted = true; safePostMessage(port, { type: 'chunk', content: delta.text }); }
-          else if (delta.type === 'thinking') { if (opts.emitThinking !== false) safePostMessage(port, { type: 'thinking', content: delta.text }); }
-          else if (delta.type === 'search_event') {
+          if (delta.type === 'text') {
+            textStarted = true;
+            safePostMessage(port, { type: 'chunk', content: delta.text });
+          } else if (delta.type === 'thinking') {
+            if (opts.emitThinking !== false) safePostMessage(port, { type: 'thinking', content: delta.text });
+          } else if (delta.type === 'search_event') {
             // `step_reasoning_done` only exists to keep the watchdog alive above;
             // the trace the panel shows is built from the call events.
-            if (delta.event.type !== 'step_reasoning_done') safePostMessage(port, { type: 'search_event', event: delta.event });
+            if (delta.event.type !== 'step_reasoning_done')
+              safePostMessage(port, { type: 'search_event', event: delta.event });
+          } else if (delta.type === 'finish') {
+            finish = delta.reason;
+            usage = delta.usage;
+            web = delta.web;
           }
-          else if (delta.type === 'finish') { finish = delta.reason; usage = delta.usage; web = delta.web; }
         }
         break; // completed
       } catch (e: unknown) {
@@ -155,7 +188,10 @@ export async function streamToPort(port: chrome.runtime.Port, opts: RunOptions):
     safePostMessage(port, { type: 'done', finishReason: finish, usage, model, ...(web ? { web } : {}) });
   } catch (e: unknown) {
     if (portGone) return;
-    if (watchdog.fired()) { safePostMessage(port, { type: 'error', errorKey: 'error.streamTimeout' }); return; }
+    if (watchdog.fired()) {
+      safePostMessage(port, { type: 'error', errorKey: 'error.streamTimeout' });
+      return;
+    }
     safePostMessage(port, { type: 'error', error: (e as Error).message });
   } finally {
     watchdog.stop();
@@ -186,10 +222,17 @@ export async function completeChat(opts: RunOptions & { signal?: AbortSignal }):
   let usage: TokenUsage | undefined;
   try {
     watchdog.kick();
-    for await (const delta of provider.stream(config, { model, messages: opts.messages, temperature: opts.temperature, jsonMode: opts.jsonMode }, controller.signal)) {
+    for await (const delta of provider.stream(
+      config,
+      { model, messages: opts.messages, temperature: opts.temperature, jsonMode: opts.jsonMode },
+      controller.signal
+    )) {
       watchdog.kick();
       if (delta.type === 'text') text += delta.text;
-      else if (delta.type === 'finish') { finishReason = delta.reason; usage = delta.usage; }
+      else if (delta.type === 'finish') {
+        finishReason = delta.reason;
+        usage = delta.usage;
+      }
     }
   } catch (e) {
     if (watchdog.fired()) throw Object.assign(new Error('timeout'), { errorKey: 'error.streamTimeout' });

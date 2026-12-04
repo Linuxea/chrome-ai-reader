@@ -31,9 +31,12 @@ export function useThrottledText(text: string, intervalMs = FLUSH_INTERVAL_MS): 
     }, intervalMs - elapsed);
   }, [text, throttled, intervalMs]);
 
-  useEffect(() => () => {
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (timerRef.current !== null) clearTimeout(timerRef.current);
+    },
+    []
+  );
 
   return throttled;
 }

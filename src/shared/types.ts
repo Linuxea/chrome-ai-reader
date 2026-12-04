@@ -18,9 +18,7 @@
  * 一个多模态内容块。视觉消息的 `content` 是此类型的数组；
  * 纯文字消息的 `content` 仍是 `string`。遵循 OpenAI 兼容格式。
  */
-export type MessageContentPart =
-  | { type: 'text'; text: string }
-  | { type: 'image_url'; image_url: { url: string } };
+export type MessageContentPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
 
 export interface ChatMessage {
   /**
@@ -194,9 +192,7 @@ export interface TabState {
  *
  * Helper functions ok()/err() are in result.js — import from there for value imports.
  */
-export type Result<T, E = Error> =
-  | { ok: true; value: T }
-  | { ok: false; error: E };
+export type Result<T, E = Error> = { ok: true; value: T } | { ok: false; error: E };
 
 /**
  * Deep annotation (深度批阅) — AI-generated deep-perspective annotations

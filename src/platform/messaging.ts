@@ -26,11 +26,11 @@ export function sendTabMessage(tabId: number, message: unknown): Promise<unknown
  */
 export async function sendToContentScript<T = unknown>(tabId: number, message: unknown): Promise<T> {
   try {
-    return await chrome.tabs.sendMessage(tabId, message) as T;
+    return (await chrome.tabs.sendMessage(tabId, message)) as T;
   } catch {
     // "Receiving end does not exist" — no content script in this tab yet.
     await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
-    return await chrome.tabs.sendMessage(tabId, message) as T;
+    return (await chrome.tabs.sendMessage(tabId, message)) as T;
   }
 }
 
@@ -45,8 +45,8 @@ export function onMessage(
   handler: (
     msg: Record<string, unknown>,
     sender: chrome.runtime.MessageSender,
-    sendResponse: (response?: unknown) => void,
-  ) => boolean | undefined | void,
+    sendResponse: (response?: unknown) => void
+  ) => boolean | undefined | void
 ): () => void {
   chrome.runtime.onMessage.addListener(handler);
   return () => chrome.runtime.onMessage.removeListener(handler);

@@ -27,8 +27,15 @@ export const PODCAST_IDLE_TIMEOUT_MS = 120_000;
 /** What the endpoint answers to an invalid key — and, verbatim, to an invalid resource id. */
 const PODCAST_UNAUTHORIZED = 45000010;
 
-interface NlpText { speaker: string; text: string; }
-interface AudioConfig { format: string; sample_rate: number; speech_rate: number; }
+interface NlpText {
+  speaker: string;
+  text: string;
+}
+interface AudioConfig {
+  format: string;
+  sample_rate: number;
+  speech_rate: number;
+}
 
 /** Upstream event codes — the same ones the WebSocket protocol uses. */
 const PodcastEvent = {
@@ -66,7 +73,11 @@ interface SseMessage {
  * the panel until the session ends. The panel closing (user cancelled,
  * navigated) aborts the request.
  */
-export async function callPodcast(nlpTexts: NlpText[], audioConfig: AudioConfig, port: chrome.runtime.Port): Promise<void> {
+export async function callPodcast(
+  nlpTexts: NlpText[],
+  audioConfig: AudioConfig,
+  port: chrome.runtime.Port
+): Promise<void> {
   const config = await readSettings(['speechApiKey', 'podcastResourceId']);
   if (!config.speechApiKey) {
     safePostMessage(port, { type: 'error', errorKey: 'podcast.noTtsConfig' });
@@ -105,7 +116,7 @@ export async function callPodcast(nlpTexts: NlpText[], audioConfig: AudioConfig,
       const detail = await response.text().catch(() => '');
       throw new Error(`Podcast API HTTP ${response.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
     }
-    await relay(response.body!, msg => safePostMessage(port, msg));
+    await relay(response.body!, (msg) => safePostMessage(port, msg));
   } catch (e) {
     if (abort.signal.aborted) return; // the panel went away
     console.error('[Podcast] callPodcast error:', (e as Error).message);
@@ -128,7 +139,11 @@ async function relay(body: ReadableStream<Uint8Array>, post: (msg: PodcastPortMe
 
   const handle = (ev: SSEEvent): void => {
     let msg: SseMessage = {};
-    try { msg = JSON.parse(ev.data) as SseMessage; } catch { /* not JSON: nothing to relay */ }
+    try {
+      msg = JSON.parse(ev.data) as SseMessage;
+    } catch {
+      /* not JSON: nothing to relay */
+    }
     const payload = msg.payload ?? {};
     switch (Number(ev.event)) {
       case PodcastEvent.RoundResponse:
@@ -163,11 +178,16 @@ async function relay(body: ReadableStream<Uint8Array>, post: (msg: PodcastPortMe
     }
   };
 
-  const stopReading = (): void => { void reader.cancel().catch(() => {}); };
+  const stopReading = (): void => {
+    void reader.cancel().catch(() => {});
+  };
   let idle: ReturnType<typeof setTimeout> | null = null;
   const armWatchdog = (): void => {
     if (idle) clearTimeout(idle);
-    idle = setTimeout(() => { silent = true; stopReading(); }, PODCAST_IDLE_TIMEOUT_MS);
+    idle = setTimeout(() => {
+      silent = true;
+      stopReading();
+    }, PODCAST_IDLE_TIMEOUT_MS);
   };
 
   try {
@@ -177,7 +197,10 @@ async function relay(body: ReadableStream<Uint8Array>, post: (msg: PodcastPortMe
       if (done) break;
       armWatchdog();
       for (const ev of parser.push(decoder.decode(value, { stream: true }))) handle(ev);
-      if (finished) { stopReading(); break; }
+      if (finished) {
+        stopReading();
+        break;
+      }
     }
     if (!finished) for (const ev of parser.flush()) handle(ev);
   } finally {

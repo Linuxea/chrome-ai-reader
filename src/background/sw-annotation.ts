@@ -15,11 +15,14 @@ interface BuildArgs {
 /** Assemble system + user messages for one chunk annotation request. */
 export function buildAnnotationMessages(
   { fullArticle, chunkIndex, chunkText }: BuildArgs,
-  lang: Lang = 'zh',
+  lang: Lang = 'zh'
 ): { role: 'system' | 'user'; content: string }[] {
   return [
     { role: 'system', content: getPrompt('annotation.system', lang) },
-    { role: 'user', content: getPrompt('annotation.user', lang, { fullArticle, chunkIndex: String(chunkIndex), chunkText }) },
+    {
+      role: 'user',
+      content: getPrompt('annotation.user', lang, { fullArticle, chunkIndex: String(chunkIndex), chunkText }),
+    },
   ];
 }
 
@@ -117,4 +120,3 @@ export async function annotateChunk(args: AnnotateArgs, port: chrome.runtime.Por
     port.onDisconnect.removeListener(onDisconnect);
   }
 }
-

@@ -60,21 +60,21 @@ export const useQuizStore = create<QuizStore>()((set, get) => ({
   variantBusy: {},
   flipped: {},
 
-  begin: tabId => {
+  begin: (tabId) => {
     const session = freshSession();
-    set(s => ({ sessions: { ...s.sessions, [tabId]: session } }));
+    set((s) => ({ sessions: { ...s.sessions, [tabId]: session } }));
     useTabsStore.getState().setQuizSessionForTab(tabId, session);
     return session;
   },
 
   commit: (tabId, session) => {
-    set(s => ({ sessions: { ...s.sessions, [tabId]: session } }));
+    set((s) => ({ sessions: { ...s.sessions, [tabId]: session } }));
     // Immediate persist at answer / question boundaries (legacy semantics —
     // never the debounced field path).
     useTabsStore.getState().setQuizSessionForTab(tabId, session);
   },
 
-  adopt: tabId => {
+  adopt: (tabId) => {
     const existing = get().sessions[tabId];
     if (existing) return existing;
     const stored = core.getStateForTab(tabId)?.quizSession;
@@ -82,12 +82,12 @@ export const useQuizStore = create<QuizStore>()((set, get) => ({
     // restoreTabState already stripped `generating`; strip again in case the
     // entry came from an in-place mutation during this panel's lifetime.
     const session: QuizSession = { ...stored, generating: false };
-    set(s => ({ sessions: { ...s.sessions, [tabId]: session } }));
+    set((s) => ({ sessions: { ...s.sessions, [tabId]: session } }));
     return session;
   },
 
-  discard: tabId => {
-    set(s => {
+  discard: (tabId) => {
+    set((s) => {
       if (!(tabId in s.sessions)) return s;
       const sessions = { ...s.sessions };
       delete sessions[tabId];
@@ -96,11 +96,9 @@ export const useQuizStore = create<QuizStore>()((set, get) => ({
     useTabsStore.getState().setQuizSessionForTab(tabId, null);
   },
 
-  setVariantBusy: (tabId, v) =>
-    set(s => ({ variantBusy: { ...s.variantBusy, [tabId]: v } })),
+  setVariantBusy: (tabId, v) => set((s) => ({ variantBusy: { ...s.variantBusy, [tabId]: v } })),
 
-  setFlipped: (tabId, v) =>
-    set(s => ({ flipped: { ...s.flipped, [tabId]: v } })),
+  setFlipped: (tabId, v) => set((s) => ({ flipped: { ...s.flipped, [tabId]: v } })),
 }));
 
 // --- Hooks / selectors ---------------------------------------------------------

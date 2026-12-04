@@ -38,13 +38,18 @@ export function needsTranslation(text: string, target: 'zh' | 'en'): boolean {
 /** Leaf-most text blocks of the article (or body) that need translating. */
 export function collectTranslatable(root: Document = document, target: 'zh' | 'en' = getUiLang()): HTMLElement[] {
   let container: ParentNode | null = null;
-  for (const sel of CONTAINERS) { container = root.querySelector(sel); if (container) break; }
+  for (const sel of CONTAINERS) {
+    container = root.querySelector(sel);
+    if (container) break;
+  }
   container ??= root.body;
   if (!container) return [];
-  return Array.from(container.querySelectorAll<HTMLElement>(BLOCKS)).filter((el) =>
-    !el.querySelector(BLOCKS)
-    && !el.closest(`nav, footer, aside, script, style, noscript, .${CLASS}`)
-    && needsTranslation(el.innerText || el.textContent || '', target));
+  return Array.from(container.querySelectorAll<HTMLElement>(BLOCKS)).filter(
+    (el) =>
+      !el.querySelector(BLOCKS) &&
+      !el.closest(`nav, footer, aside, script, style, noscript, .${CLASS}`) &&
+      needsTranslation(el.innerText || el.textContent || '', target)
+  );
 }
 
 function batches(els: HTMLElement[]): HTMLElement[][] {
@@ -53,7 +58,11 @@ function batches(els: HTMLElement[]): HTMLElement[][] {
   let chars = 0;
   for (const el of els) {
     const len = (el.textContent || '').length;
-    if (cur.length && (cur.length >= BATCH_PARAGRAPHS || chars + len > BATCH_CHARS)) { out.push(cur); cur = []; chars = 0; }
+    if (cur.length && (cur.length >= BATCH_PARAGRAPHS || chars + len > BATCH_CHARS)) {
+      out.push(cur);
+      cur = [];
+      chars = 0;
+    }
     cur.push(el);
     chars += len;
   }
@@ -65,8 +74,9 @@ function ensureStyle(): void {
   if (document.getElementById(STYLE_ID)) return;
   const style = document.createElement('style');
   style.id = STYLE_ID;
-  style.textContent = `.${CLASS}{margin:4px 0 10px;padding-left:8px;border-left:3px solid rgba(66,133,244,.45);color:#555;font-size:.95em;line-height:1.6}`
-    + `@media (prefers-color-scheme: dark){.${CLASS}{color:#bbb}}`;
+  style.textContent =
+    `.${CLASS}{margin:4px 0 10px;padding-left:8px;border-left:3px solid rgba(66,133,244,.45);color:#555;font-size:.95em;line-height:1.6}` +
+    `@media (prefers-color-scheme: dark){.${CLASS}{color:#bbb}}`;
   (document.head || document.documentElement).appendChild(style);
 }
 
@@ -83,27 +93,41 @@ function insertTranslation(el: HTMLElement, text: string): void {
 export function clearImmersive(): void {
   _active = false;
   _gen++;
-  try { _port?.disconnect(); } catch { /* gone */ }
+  try {
+    _port?.disconnect();
+  } catch {
+    /* gone */
+  }
   _port = null;
   document.querySelectorAll(`.${CLASS}`).forEach((n) => n.remove());
 }
 
 /** Turn immersive translation on (translating progressively) or off. Returns the new state. */
 export async function toggleImmersive(): Promise<boolean> {
-  if (_active) { clearImmersive(); return false; }
+  if (_active) {
+    clearImmersive();
+    return false;
+  }
   _active = true;
   const gen = ++_gen;
   ensureStyle();
   const port = openTranslatePort();
   _port = port;
   const pending = new Map<number, (r: { translations?: string[]; error?: string }) => void>();
-  port.onMessage.addListener((msg: { type?: string; id?: number; translations?: string[]; error?: string; errorKey?: string }) => {
-    const done = msg.id != null ? pending.get(msg.id) : undefined;
-    if (!done) return;
-    pending.delete(msg.id!);
-    done(msg.type === 'translated' ? { translations: msg.translations } : { error: msg.errorKey || msg.error || 'error' });
+  port.onMessage.addListener(
+    (msg: { type?: string; id?: number; translations?: string[]; error?: string; errorKey?: string }) => {
+      const done = msg.id != null ? pending.get(msg.id) : undefined;
+      if (!done) return;
+      pending.delete(msg.id!);
+      done(
+        msg.type === 'translated' ? { translations: msg.translations } : { error: msg.errorKey || msg.error || 'error' }
+      );
+    }
+  );
+  port.onDisconnect.addListener(() => {
+    for (const done of pending.values()) done({ error: 'disconnected' });
+    pending.clear();
   });
-  port.onDisconnect.addListener(() => { for (const done of pending.values()) done({ error: 'disconnected' }); pending.clear(); });
 
   const queue = batches(collectTranslatable());
   let nextId = 0;
@@ -114,19 +138,38 @@ export async function toggleImmersive(): Promise<boolean> {
       const id = nextId++;
       const res = await new Promise<{ translations?: string[]; error?: string }>((resolve) => {
         pending.set(id, resolve);
-        try { port.postMessage({ type: 'translate', id, texts: batch.map((el) => (el.innerText || el.textContent || '').trim()) }); }
-        catch { pending.delete(id); resolve({ error: 'disconnected' }); }
+        try {
+          port.postMessage({
+            type: 'translate',
+            id,
+            texts: batch.map((el) => (el.innerText || el.textContent || '').trim()),
+          });
+        } catch {
+          pending.delete(id);
+          resolve({ error: 'disconnected' });
+        }
       });
       if (_gen !== gen) return;
-      if (res.error) { firstError ||= res.error; continue; }
+      if (res.error) {
+        firstError ||= res.error;
+        continue;
+      }
       batch.forEach((el, i) => insertTranslation(el, res.translations?.[i] ?? ''));
     }
   };
   await Promise.all(Array.from({ length: CONCURRENCY }, worker));
   if (_gen === gen) {
-    try { port.disconnect(); } catch { /* gone */ }
+    try {
+      port.disconnect();
+    } catch {
+      /* gone */
+    }
     if (_port === port) _port = null;
-    try { chrome.runtime.sendMessage({ action: 'immersiveDone', error: firstError || undefined }).catch(() => {}); } catch { /* invalidated */ }
+    try {
+      chrome.runtime.sendMessage({ action: 'immersiveDone', error: firstError || undefined }).catch(() => {});
+    } catch {
+      /* invalidated */
+    }
   }
   return true;
 }

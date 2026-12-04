@@ -81,7 +81,9 @@ function startDownload(origin: { tabId: number | null; msgId: string | null }, m
     getBufferedAheadMs: () => 0,
     // Two sockets in parallel: speed matters here, continuity does not.
     mode: 'download',
-    onSegmentAudio: bytes => { _downloadChunks.push(bytes); },
+    onSegmentAudio: (bytes) => {
+      _downloadChunks.push(bytes);
+    },
     onDrained: () => {
       if (_downloadChunks.length > 0) {
         const blob = new Blob(_downloadChunks, { type: 'audio/mpeg' });
@@ -116,10 +118,12 @@ let _initialized = false;
  */
 function reportTTSError(message: string, errorKey?: string): void {
   const detail = message && message !== errorKey ? message : '';
-  useUIStore.getState().pushToast(
-    errorKey ? `${t(errorKey)}${detail ? `：${detail}` : ''}` : (message || t('error.ttsSynthFailed')),
-    'error',
-  );
+  useUIStore
+    .getState()
+    .pushToast(
+      errorKey ? `${t(errorKey)}${detail ? `：${detail}` : ''}` : message || t('error.ttsSynthFailed'),
+      'error'
+    );
 }
 
 export function initTTS(): void {
@@ -138,22 +142,24 @@ export function initTTS(): void {
   // …and a failed synthesis is said out loud instead of only logged.
   setTTSErrorFn(reportTTSError);
 
-  chrome.storage.sync.get(['ttsAutoPlay'], data => {
+  chrome.storage.sync.get(['ttsAutoPlay'], (data) => {
     setTTSAutoPlay(data.ttsAutoPlay === true);
   });
-  onSyncChange('ttsAutoPlay', v => setTTSAutoPlay(v === true));
+  onSyncChange('ttsAutoPlay', (v) => setTTSAutoPlay(v === true));
 
-  readSettings(['ttsSpeed']).then(s => {
-    const rate = typeof s.ttsSpeed === 'number' && s.ttsSpeed > 0 ? s.ttsSpeed : 1;
-    setTTSPlaybackRate(rate);
-    setTTSView({ rate });
-  }).catch(() => {});
+  readSettings(['ttsSpeed'])
+    .then((s) => {
+      const rate = typeof s.ttsSpeed === 'number' && s.ttsSpeed > 0 ? s.ttsSpeed : 1;
+      setTTSPlaybackRate(rate);
+      setTTSView({ rate });
+    })
+    .catch(() => {});
 
   // Bridge the player's notifications into the store.
   subscribeTTSState(({ playing, audioStarted }) => {
     setTTSView({ playing, audioStarted, origin: { ...getTTSOrigin() } });
   });
-  subscribeTTSProgress(progress => setTTSView({ progress }));
+  subscribeTTSProgress((progress) => setTTSView({ progress }));
 }
 
 /** The full stop: playback + download (global chip / takeover point). */

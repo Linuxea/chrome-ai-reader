@@ -8,16 +8,16 @@ import { SectionCard } from '../components/SectionCard';
 import { ToggleRow } from '../components/ToggleRow';
 
 export function SuggestSection() {
-  useSettingsStore(s => s.lang);
-  const suggestQuestions = useSettingsStore(s => s.suggestQuestions);
-  const setToggle = useSettingsStore(s => s.setToggle);
+  useSettingsStore((s) => s.lang);
+  const suggestQuestions = useSettingsStore((s) => s.suggestQuestions);
+  const setToggle = useSettingsStore((s) => s.setToggle);
 
   return (
     <SectionCard title={t('settings.suggest')}>
       <ToggleRow
         label={t('settings.suggest.toggle')}
         checked={suggestQuestions}
-        onChange={v => setToggle('suggestQuestions', v)}
+        onChange={(v) => setToggle('suggestQuestions', v)}
       />
     </SectionCard>
   );

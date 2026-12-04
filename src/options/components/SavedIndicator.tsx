@@ -9,7 +9,7 @@ import { Check } from 'lucide-react';
 import { useSettingsStore } from '../settings-store';
 
 export function useSavedIndicator(key?: string): boolean {
-  const tick = useSettingsStore(s => (key ? s.savedTick[key] : undefined));
+  const tick = useSettingsStore((s) => (key ? s.savedTick[key] : undefined));
   const [show, setShow] = useState(false);
 
   useEffect(() => {

@@ -43,9 +43,15 @@ export function pdfParagraphs(pages: string[], shortLine = 0.7): string[] {
     const lines = page.split('\n').map((l) => l.trim());
     const longest = Math.max(1, ...lines.map((l) => l.length));
     let cur = '';
-    const flush = () => { if (cur.trim()) out.push(cur.trim()); cur = ''; };
+    const flush = () => {
+      if (cur.trim()) out.push(cur.trim());
+      cur = '';
+    };
     for (const line of lines) {
-      if (!line) { flush(); continue; }
+      if (!line) {
+        flush();
+        continue;
+      }
       if (cur.endsWith('-') && /^[a-z]/.test(line)) cur = cur.slice(0, -1) + line;
       else cur = cur ? `${cur}${/[㐀-鿿]$/.test(cur) && /^[㐀-鿿]/.test(line) ? '' : ' '}${line}` : line;
       if (PARAGRAPH_END.test(line) && line.length < longest * shortLine) flush();

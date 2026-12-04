@@ -35,7 +35,15 @@ import { PodcastCover, type CoverState } from './PodcastCover';
 import { PodcastTranscript } from './PodcastTranscript';
 
 /** A −15 s / +15 s button: the rotate icon, with the number inside its arc. */
-function SkipButton({ forward, disabled, onClick }: { forward: boolean; disabled: boolean; onClick: () => void }): JSX.Element {
+function SkipButton({
+  forward,
+  disabled,
+  onClick,
+}: {
+  forward: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}): JSX.Element {
   const Icon = forward ? RotateCw : RotateCcw;
   const label = forward ? t('podcast.forward15') : t('podcast.back15');
   return (
@@ -59,20 +67,20 @@ function SkipButton({ forward, disabled, onClick }: { forward: boolean; disabled
 }
 
 export function PodcastCard(): JSX.Element | null {
-  const np = usePodcastStore(s => s.nowPlaying);
-  const activeTabId = useTabsStore(s => s.activeTabId);
+  const np = usePodcastStore((s) => s.nowPlaying);
+  const activeTabId = useTabsStore((s) => s.activeTabId);
   if (!np || np.originTabId !== activeTabId) return null;
   return <PodcastCardBody key={np.originTabId} np={np} />;
 }
 
 function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
-  const playing = usePodcastStore(s => s.playing);
-  const currentTime = usePodcastStore(s => s.currentTime);
-  const duration = usePodcastStore(s => s.duration);
-  const bufferedEnd = usePodcastStore(s => s.bufferedEnd);
-  const roundTimings = usePodcastStore(s => s.roundTimings);
-  const hasAudio = usePodcastStore(s => s.hasAudio);
-  const rate = usePodcastStore(s => s.rate);
+  const playing = usePodcastStore((s) => s.playing);
+  const currentTime = usePodcastStore((s) => s.currentTime);
+  const duration = usePodcastStore((s) => s.duration);
+  const bufferedEnd = usePodcastStore((s) => s.bufferedEnd);
+  const roundTimings = usePodcastStore((s) => s.roundTimings);
+  const hasAudio = usePodcastStore((s) => s.hasAudio);
+  const rate = usePodcastStore((s) => s.rate);
   const [expanded, setExpanded] = useState(false);
   const barRef = useRef<HTMLDivElement | null>(null);
 
@@ -112,7 +120,8 @@ function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
     seekToTime(((e.clientX - rect.left) / rect.width) * extent);
   };
 
-  const mainLabel = action === 'pause' ? t('podcast.pause') : action === 'replay' ? t('podcast.replay') : t('podcast.play');
+  const mainLabel =
+    action === 'pause' ? t('podcast.pause') : action === 'replay' ? t('podcast.replay') : t('podcast.play');
   const speedLabel = t('podcast.speed');
 
   return (
@@ -130,7 +139,10 @@ function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
           <PodcastCover size={48} state={coverState} emoji={np.emoji} />
           <div className="min-w-0 flex-1">
             {/* The page title stands in until the metadata call names the episode. */}
-            <h3 className="truncate text-[14px] font-semibold leading-snug text-foreground" title={np.description || undefined}>
+            <h3
+              className="truncate text-[14px] font-semibold leading-snug text-foreground"
+              title={np.description || undefined}
+            >
               {title}
             </h3>
             <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
@@ -167,9 +179,18 @@ function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
                   disabled={!showPlayer}
                   title={mainLabel}
                   aria-label={mainLabel}
-                  onClick={() => { if (action === 'replay') replayPodcast(); else handlePlayPause(); }}
+                  onClick={() => {
+                    if (action === 'replay') replayPodcast();
+                    else handlePlayPause();
+                  }}
                 >
-                  {action === 'pause' ? <Pause size={16} fill="currentColor" /> : action === 'replay' ? <RotateCcw size={16} /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
+                  {action === 'pause' ? (
+                    <Pause size={16} fill="currentColor" />
+                  ) : action === 'replay' ? (
+                    <RotateCcw size={16} />
+                  ) : (
+                    <Play size={16} fill="currentColor" className="ml-0.5" />
+                  )}
                 </button>
                 <SkipButton forward disabled={!showPlayer} onClick={() => skipBy(15)} />
               </div>
@@ -208,16 +229,21 @@ function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
               aria-valuenow={Math.round(currentTime)}
               aria-valuetext={showPlayer ? formatDuration(currentTime) : undefined}
               className="podcast-progress relative mt-1 h-4 w-full select-none"
-              onPointerDown={e => {
+              onPointerDown={(e) => {
                 e.currentTarget.setPointerCapture(e.pointerId);
                 seekFromPointer(e);
               }}
-              onPointerMove={e => {
+              onPointerMove={(e) => {
                 if (e.buttons > 0) seekFromPointer(e);
               }}
-              onKeyDown={e => {
-                if (e.key === 'ArrowLeft') { e.preventDefault(); skipBy(-5); }
-                else if (e.key === 'ArrowRight') { e.preventDefault(); skipBy(5); }
+              onKeyDown={(e) => {
+                if (e.key === 'ArrowLeft') {
+                  e.preventDefault();
+                  skipBy(-5);
+                } else if (e.key === 'ArrowRight') {
+                  e.preventDefault();
+                  skipBy(5);
+                }
               }}
             >
               <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-border" />
@@ -276,14 +302,17 @@ function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
           playing={playing}
           drafting={scriptPhase}
           expanded={expanded}
-          onToggle={() => setExpanded(v => !v)}
+          onToggle={() => setExpanded((v) => !v)}
           onSeek={seekToRound}
           sourcePreview={np.sourcePreview}
         />
       )}
 
       {busy && (
-        <div role="status" className="flex shrink-0 items-center gap-2 border-t border-border/70 px-3 py-1.5 text-xs text-muted-foreground">
+        <div
+          role="status"
+          className="flex shrink-0 items-center gap-2 border-t border-border/70 px-3 py-1.5 text-xs text-muted-foreground"
+        >
           <Loader2 size={13} className="shrink-0 animate-spin text-primary" />
           <span className="truncate">{statusText}</span>
         </div>

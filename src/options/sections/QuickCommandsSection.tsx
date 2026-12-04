@@ -34,8 +34,8 @@ interface EditorState {
 }
 
 export function QuickCommandsSection() {
-  useSettingsStore(s => s.lang);
-  const pushStatus = useSettingsStore(s => s.pushStatus);
+  useSettingsStore((s) => s.lang);
+  const pushStatus = useSettingsStore((s) => s.pushStatus);
   const [commands, setCommands] = useState<QuickCommand[]>([]);
   const [editor, setEditor] = useState<EditorState | null>(null);
 
@@ -108,10 +108,7 @@ export function QuickCommandsSection() {
 
   return (
     <SectionCard title={t('settings.commands')}>
-      <p
-        className="field-hint"
-        dangerouslySetInnerHTML={{ __html: t('settings.commands.hint') }}
-      />
+      <p className="field-hint" dangerouslySetInnerHTML={{ __html: t('settings.commands.hint') }} />
       {tooLarge && (
         <p className="field-warning">
           {t('settings.commands.tooLargeHint', {
@@ -122,17 +119,10 @@ export function QuickCommandsSection() {
       )}
 
       <div className="quick-commands-list">
-        {commands.length === 0 && !editor && (
-          <p className="quick-commands-empty">{t('settings.commands.empty')}</p>
-        )}
+        {commands.length === 0 && !editor && <p className="quick-commands-empty">{t('settings.commands.empty')}</p>}
         {commands.map((cmd, idx) =>
           editor?.index === idx ? (
-            <CommandEditor
-              key={`edit-${idx}`}
-              editor={editor}
-              setEditor={setEditor}
-              onSave={saveEditor}
-            />
+            <CommandEditor key={`edit-${idx}`} editor={editor} setEditor={setEditor} onSave={saveEditor} />
           ) : (
             <div className="quick-command-item" key={cmd.name}>
               <div className="quick-command-info">
@@ -158,18 +148,12 @@ export function QuickCommandsSection() {
                 <Trash2 size={14} />
               </button>
             </div>
-          ),
+          )
         )}
-        {editor?.index === -1 && (
-          <CommandEditor editor={editor} setEditor={setEditor} onSave={saveEditor} />
-        )}
+        {editor?.index === -1 && <CommandEditor editor={editor} setEditor={setEditor} onSave={saveEditor} />}
       </div>
 
-      <button
-        type="button"
-        className="add-command-btn"
-        onClick={() => setEditor({ index: -1, name: '', prompt: '' })}
-      >
+      <button type="button" className="add-command-btn" onClick={() => setEditor({ index: -1, name: '', prompt: '' })}>
         <Plus size={14} />
         {t('settings.commands.add')}
       </button>
@@ -193,7 +177,7 @@ function CommandEditor({
         type="text"
         value={editor.name}
         placeholder={t('settings.commands.name.ph')}
-        onChange={e => setEditor({ ...editor, name: e.target.value })}
+        onChange={(e) => setEditor({ ...editor, name: e.target.value })}
         autoFocus
       />
       <textarea
@@ -201,7 +185,7 @@ function CommandEditor({
         rows={3}
         value={editor.prompt}
         placeholder={t('settings.commands.prompt.ph')}
-        onChange={e => setEditor({ ...editor, prompt: e.target.value })}
+        onChange={(e) => setEditor({ ...editor, prompt: e.target.value })}
       />
       <div className="quick-command-edit-actions">
         <button type="button" className="refresh-btn" onClick={() => setEditor(null)}>

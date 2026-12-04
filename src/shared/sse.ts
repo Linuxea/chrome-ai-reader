@@ -34,14 +34,19 @@ export function createSSEParser(): SSEParser {
   };
 
   const processLine = (line: string, out: SSEEvent[]): void => {
-    if (line === '') { dispatch(out); return; }
+    if (line === '') {
+      dispatch(out);
+      return;
+    }
     if (line.startsWith(':')) return; // comment / keep-alive
     const colon = line.indexOf(':');
     const field = colon === -1 ? line : line.slice(0, colon);
     let value = colon === -1 ? '' : line.slice(colon + 1);
     if (value.startsWith(' ')) value = value.slice(1);
-    if (field === 'data') { data.push(value); hasData = true; }
-    else if (field === 'event') event = value;
+    if (field === 'data') {
+      data.push(value);
+      hasData = true;
+    } else if (field === 'event') event = value;
     // `id` / `retry` are irrelevant for one-shot fetch streams.
   };
 
@@ -65,7 +70,10 @@ export function createSSEParser(): SSEParser {
     },
     flush(): SSEEvent[] {
       const out: SSEEvent[] = [];
-      if (buffer) { processLine(buffer.replace(/\r$/, ''), out); buffer = ''; }
+      if (buffer) {
+        processLine(buffer.replace(/\r$/, ''), out);
+        buffer = '';
+      }
       dispatch(out);
       return out;
     },

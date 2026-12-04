@@ -44,17 +44,21 @@ export const letter = (i: number): string => String.fromCharCode(65 + i);
 export function wrongAnswerIndexes(session: QuizSession): number[] {
   return session.quiz.questions
     .map((q, i) => (session.answers[i] != null && session.answers[i] !== q.answer ? i : -1))
-    .filter(i => i >= 0);
+    .filter((i) => i >= 0);
 }
 
 // --- In-flight bookkeeping -----------------------------------------------------
 
 /** The user stopped before anything usable arrived. */
 class QuizStoppedError extends Error {
-  constructor() { super(t('ai.stopped')); }
+  constructor() {
+    super(t('ai.stopped'));
+  }
 }
 
-interface QuizRun { abort: () => void }
+interface QuizRun {
+  abort: () => void;
+}
 
 /** Open generations by run key (`${tabId}:quiz` / `${tabId}:variant`). */
 const _runs = new Map<string, QuizRun>();
@@ -89,7 +93,11 @@ function generate(runKey: string, messages: ChatMessage[], onDelta?: (delta: str
       if (settled) return;
       settled = true;
       _runs.delete(runKey);
-      try { port.disconnect(); } catch { /* already disconnected */ }
+      try {
+        port.disconnect();
+      } catch {
+        /* already disconnected */
+      }
       fn();
     };
     const run: QuizRun = { abort: () => finish(() => reject(new QuizStoppedError())) };
@@ -153,24 +161,34 @@ export async function startQuiz(): Promise<void> {
 
     const lang = getCurrentLang();
     const parser = createQuizStreamParser();
-    await generate(`${tabId}:quiz`, [
-      { role: 'system', content: getPrompt('quiz.system', lang) },
-      { role: 'user', content: getPrompt('quiz.user', lang, { title: ts?.pageTitle ?? '', content: buildPageContext(paragraphs, '', QUIZ_CONTEXT_CHARS).text }) },
-    ], (delta) => {
-      if (!isLive()) return; // the session was replaced meanwhile
-      let cur = session(tabId);
-      if (!cur?.generating) return;
-      // Commit each question the moment its object closes — the first is
-      // answerable while the rest is still streaming.
-      for (const q of parser.push(delta)) {
-        cur = {
-          ...cur,
-          quiz: { ...cur.quiz, questions: [...cur.quiz.questions, q] },
-          answers: [...cur.answers, null],
-        };
-        commit(tabId, cur);
+    await generate(
+      `${tabId}:quiz`,
+      [
+        { role: 'system', content: getPrompt('quiz.system', lang) },
+        {
+          role: 'user',
+          content: getPrompt('quiz.user', lang, {
+            title: ts?.pageTitle ?? '',
+            content: buildPageContext(paragraphs, '', QUIZ_CONTEXT_CHARS).text,
+          }),
+        },
+      ],
+      (delta) => {
+        if (!isLive()) return; // the session was replaced meanwhile
+        let cur = session(tabId);
+        if (!cur?.generating) return;
+        // Commit each question the moment its object closes — the first is
+        // answerable while the rest is still streaming.
+        for (const q of parser.push(delta)) {
+          cur = {
+            ...cur,
+            quiz: { ...cur.quiz, questions: [...cur.quiz.questions, q] },
+            answers: [...cur.answers, null],
+          };
+          commit(tabId, cur);
+        }
       }
-    });
+    );
     if (!isLive()) return;
 
     // flush() re-parses the whole buffer: flashcards included, plus the
@@ -204,9 +222,7 @@ export async function startQuiz(): Promise<void> {
     const failed: QuizSession = {
       ...cur,
       generating: false,
-      error: kept
-        ? t('quiz.partialFailed', { count: String(kept) })
-        : `${t('quiz.failed')}${msg ? `：${msg}` : ''}`,
+      error: kept ? t('quiz.partialFailed', { count: String(kept) }) : `${t('quiz.failed')}${msg ? `：${msg}` : ''}`,
     };
     if (!kept && cur.quiz.flashcards.length) failed.phase = 'summary';
     commit(tabId, failed);
@@ -275,7 +291,7 @@ export function retakeWrongQuestions(tabId: number): void {
   if (!wrong.length) return;
   commit(tabId, {
     ...cur,
-    quiz: { ...cur.quiz, questions: wrong.map(i => cur.quiz.questions[i]!) },
+    quiz: { ...cur.quiz, questions: wrong.map((i) => cur.quiz.questions[i]!) },
     answers: wrong.map(() => null),
     current: 0,
     phase: 'answering',
@@ -289,12 +305,14 @@ export function followupDraft(tabId: number, questionIndex: number): void {
   const q = cur?.quiz.questions[questionIndex];
   if (!cur || !q) return;
   const chosen = cur.answers[questionIndex];
-  useComposerStore.getState().setDraftText(getPrompt('quiz.followup', getCurrentLang(), {
-    question: q.question,
-    chosen: chosen == null ? '—' : `${letter(chosen)}. ${q.options[chosen]}`,
-    correct: `${letter(q.answer)}. ${q.options[q.answer]}`,
-    explanation: q.explanation,
-  }));
+  useComposerStore.getState().setDraftText(
+    getPrompt('quiz.followup', getCurrentLang(), {
+      question: q.question,
+      chosen: chosen == null ? '—' : `${letter(chosen)}. ${q.options[chosen]}`,
+      correct: `${letter(q.answer)}. ${q.options[q.answer]}`,
+      explanation: q.explanation,
+    })
+  );
 }
 
 /** Ask the light model for one alternative question drilling the same point; appends it. */
@@ -307,12 +325,15 @@ export async function requestVariant(tabId: number, questionIndex: number): Prom
     const lang = getCurrentLang();
     const raw = await generate(`${tabId}:variant`, [
       { role: 'system', content: getPrompt('quiz.variant.system', lang) },
-      { role: 'user', content: getPrompt('quiz.variant.user', lang, {
-        question: q.question,
-        options: q.options.map((o, i) => `${letter(i)}. ${o}`).join('\n'),
-        answer: `${letter(q.answer)}. ${q.options[q.answer]}`,
-        explanation: q.explanation,
-      }) },
+      {
+        role: 'user',
+        content: getPrompt('quiz.variant.user', lang, {
+          question: q.question,
+          options: q.options.map((o, i) => `${letter(i)}. ${o}`).join('\n'),
+          answer: `${letter(q.answer)}. ${q.options[q.answer]}`,
+          explanation: q.explanation,
+        }),
+      },
     ]);
     const variant = parseVariantQuestion(raw);
     if (!variant) throw new Error(t('quiz.variantFailed'));
@@ -366,10 +387,12 @@ export function gradeCard(tabId: number, known: boolean): void {
 export function drillUnknownCards(tabId: number): void {
   const cur = session(tabId);
   if (!cur) return;
-  const order = cur.deck.order.filter(i => cur.deck.known[i] !== true);
+  const order = cur.deck.order.filter((i) => cur.deck.known[i] !== true);
   if (!order.length) return;
   const known = cur.deck.known.slice();
-  order.forEach(i => { known[i] = null; });
+  order.forEach((i) => {
+    known[i] = null;
+  });
   commit(tabId, { ...cur, deck: { index: 0, order, known } });
   useQuizStore.getState().setFlipped(tabId, false);
 }
@@ -385,6 +408,10 @@ export function backToSummary(tabId: number): void {
 export function exportCsv(tabId: number): void {
   const cur = session(tabId);
   if (!cur) return;
-  downloadFile(quizToCsv(cur.quiz), `${t('app.fullName')}_quiz_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8');
+  downloadFile(
+    quizToCsv(cur.quiz),
+    `${t('app.fullName')}_quiz_${new Date().toISOString().slice(0, 10)}.csv`,
+    'text/csv;charset=utf-8'
+  );
   useUIStore.getState().pushToast(t('quiz.exported'), 'success');
 }

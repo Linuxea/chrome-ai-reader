@@ -45,9 +45,12 @@ export function createAudioStream(options: AudioStreamOptions = {}): AudioStream
 
       if (!started && audio.paused && sourceBuffer!.buffered.length > 0) {
         started = true;
-        audio.play().then(() => {
-          options.onFirstChunkPlayed?.();
-        }).catch(() => {});
+        audio
+          .play()
+          .then(() => {
+            options.onFirstChunkPlayed?.();
+          })
+          .catch(() => {});
       }
       appendNext();
     });
@@ -91,11 +94,18 @@ export function createAudioStream(options: AudioStreamOptions = {}): AudioStream
       if (destroyed) return;
       const finishStream = () => {
         if (sourceBuffer && !bufferAppending) {
-          try { safeEndOfStream(ms); } catch { /* cleanup */ }
+          try {
+            safeEndOfStream(ms);
+          } catch {
+            /* cleanup */
+          }
         }
       };
       if (bufferAppending) {
-        const handler = () => { finishStream(); sourceBuffer?.removeEventListener('updateend', handler); };
+        const handler = () => {
+          finishStream();
+          sourceBuffer?.removeEventListener('updateend', handler);
+        };
         sourceBuffer?.addEventListener('updateend', handler);
       } else {
         finishStream();
@@ -107,7 +117,11 @@ export function createAudioStream(options: AudioStreamOptions = {}): AudioStream
       destroyed = true;
       audio.pause();
       audio.src = '';
-      try { safeEndOfStream(ms); } catch { /* cleanup */ }
+      try {
+        safeEndOfStream(ms);
+      } catch {
+        /* cleanup */
+      }
       chunkQueue = [];
       sourceBuffer = null;
     },
@@ -117,6 +131,10 @@ export function createAudioStream(options: AudioStreamOptions = {}): AudioStream
 // Inline safeEndOfStream to avoid circular dependency with chrome-helpers
 function safeEndOfStream(ms: MediaSource): void {
   if (ms.readyState === 'open') {
-    try { ms.endOfStream(); } catch { /* network error or invalid state */ }
+    try {
+      ms.endOfStream();
+    } catch {
+      /* network error or invalid state */
+    }
   }
 }

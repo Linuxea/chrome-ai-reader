@@ -11,7 +11,7 @@ import type { ChatMessage } from './types';
  */
 export function stripImagesForPersistence(msg: ChatMessage): ChatMessage {
   if (typeof msg.content === 'string') return msg;
-  const textParts = msg.content.filter(p => p.type === 'text');
-  const text = textParts.map(p => p.text).join('\n');
+  const textParts = msg.content.filter((p) => p.type === 'text');
+  const text = textParts.map((p) => p.text).join('\n');
   return { ...msg, content: text, hadImages: msg.hadImages };
 }

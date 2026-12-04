@@ -111,7 +111,12 @@ function parseSteps(raw: unknown): WebStep[] {
       if (!isRecord(call) || typeof call.id !== 'string' || !call.id) continue;
       const action = parseAction(call.action);
       if (!action) continue;
-      const webStep: WebStep = { id: call.id, kind: parseKind(call.kind), action, status: call.status === 'failed' ? 'failed' : 'completed' };
+      const webStep: WebStep = {
+        id: call.id,
+        kind: parseKind(call.kind),
+        action,
+        status: call.status === 'failed' ? 'failed' : 'completed',
+      };
       const sources = Array.isArray(call.sources) ? call.sources.map(parseSource).filter(nonNull) : [];
       if (sources.length) webStep.sources = sources;
       const page = parsePage(call.page);
@@ -273,7 +278,10 @@ export function insertCitationMarkers(markdown: string, citations: readonly WebC
   for (const at of [...marks.keys()].sort((a, b) => b - a)) {
     // The marker carries the 1-based display number; `source` is a 0-based
     // index into WebResult.sources.
-    const text = marks.get(at)!.map((n) => `${MARK_START}${n + 1}${MARK_END}`).join('');
+    const text = marks
+      .get(at)!
+      .map((n) => `${MARK_START}${n + 1}${MARK_END}`)
+      .join('');
     out = out.slice(0, prefix[at]) + text + out.slice(prefix[at]);
   }
   return out;

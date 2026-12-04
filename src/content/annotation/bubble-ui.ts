@@ -87,7 +87,7 @@ export interface IconHandle {
 export function createIconFor(
   anchor: HTMLElement,
   annotation: Annotation,
-  onFollowUp?: (annotation: Annotation) => void,
+  onFollowUp?: (annotation: Annotation) => void
 ): IconHandle {
   const button = document.createElement('button');
   button.type = 'button';

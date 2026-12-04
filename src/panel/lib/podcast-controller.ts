@@ -58,8 +58,8 @@ import { useComposerStore } from '@/panel/stores/composer-store';
 // sits in a layer panel/ may not import) --------------------------------------
 
 const SPEAKER_MAP: Record<string, string> = {
-  'A': 'zh_male_dayixiansheng_v2_saturn_bigtts',
-  'B': 'zh_female_mizaitongxue_v2_saturn_bigtts',
+  A: 'zh_male_dayixiansheng_v2_saturn_bigtts',
+  B: 'zh_female_mizaitongxue_v2_saturn_bigtts',
 };
 const DEFAULT_SPEAKER = 'zh_female_mizaitongxue_v2_saturn_bigtts';
 /**
@@ -90,7 +90,8 @@ export function roundIndexAt(time: number, timings: RoundTiming[]): number {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function validateAndMapRounds(parsed: any): NlpRound[] {
-  if (!parsed.rounds || !Array.isArray(parsed.rounds) || parsed.rounds.length === 0) throw new Error('Empty rounds array');
+  if (!parsed.rounds || !Array.isArray(parsed.rounds) || parsed.rounds.length === 0)
+    throw new Error('Empty rounds array');
   return parsed.rounds.map((round: { speaker?: string; text?: string }) => {
     if (!round.speaker || !round.text) throw new Error('Missing speaker or text in round');
     const speakerLabel = round.speaker.toUpperCase();
@@ -112,13 +113,24 @@ export function extractRoundsFallback(jsonStr: string): NlpRound[] {
     const prefix = rest.match(/^\s*,\s*"text"\s*:\s*"/);
     if (!prefix) continue;
     const src = rest.substring(prefix[0].length);
-    let text = '', i = 0;
+    let text = '',
+      i = 0;
     while (i < src.length) {
-      if (src[i] === '\\') { text += src.substring(i, i + 2); i += 2; continue; }
+      if (src[i] === '\\') {
+        text += src.substring(i, i + 2);
+        i += 2;
+        continue;
+      }
       if (src[i] === '"' && /^\s*\}/.test(src.substring(i + 1))) break;
-      text += src[i]; i++;
+      text += src[i];
+      i++;
     }
-    text = text.replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t').replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+    text = text
+      .replace(/\\n/g, '\n')
+      .replace(/\\r/g, '\r')
+      .replace(/\\t/g, '\t')
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, '\\');
     const speaker = SPEAKER_MAP[letter] || DEFAULT_SPEAKER;
     text = text.slice(0, 280);
     if (text) rounds.push({ speaker, text, speakerLabel: letter });
@@ -134,9 +146,13 @@ export function parsePodcastScript(fullScript: string): NlpRound[] {
   if (!jsonMatch) throw new Error('No JSON found in script');
   jsonStr = jsonMatch;
 
-  try { return validateAndMapRounds(JSON.parse(jsonStr)); } catch (originalError) {
+  try {
+    return validateAndMapRounds(JSON.parse(jsonStr));
+  } catch (originalError) {
     const repaired = repairLLMJson(jsonStr);
-    try { return validateAndMapRounds(JSON.parse(repaired)); } catch {
+    try {
+      return validateAndMapRounds(JSON.parse(repaired));
+    } catch {
       const rounds = extractRoundsFallback(jsonStr);
       if (rounds.length > 0) return rounds;
       throw new Error(`Invalid JSON: ${(originalError as Error).message}`);
@@ -147,9 +163,19 @@ export function parsePodcastScript(fullScript: string): NlpRound[] {
 /** Derive a filesystem-safe title from the first rounds' text. */
 export function extractPodcastTitle(rounds: NlpRound[]): string {
   if (!rounds || rounds.length === 0) return '';
-  const firstTexts = rounds.slice(0, 3).map(r => (r.text || '').trim()).filter(Boolean).join(' ');
-  let title = firstTexts.replace(/[，。！？、；："'「」『』【】（）《》—…\s]+/g, ' ').trim().slice(0, 60);
-  if (title.length > 30) { const lastPunct = title.lastIndexOf(' ', 30); title = title.slice(0, lastPunct > 0 ? lastPunct : 30); }
+  const firstTexts = rounds
+    .slice(0, 3)
+    .map((r) => (r.text || '').trim())
+    .filter(Boolean)
+    .join(' ');
+  let title = firstTexts
+    .replace(/[，。！？、；："'「」『』【】（）《》—…\s]+/g, ' ')
+    .trim()
+    .slice(0, 60);
+  if (title.length > 30) {
+    const lastPunct = title.lastIndexOf(' ', 30);
+    title = title.slice(0, lastPunct > 0 ? lastPunct : 30);
+  }
   return title.replace(/[/\\:*?"<>|]/g, '_').trim();
 }
 
@@ -173,9 +199,10 @@ export function playbackExtent(p: {
   if (p.duration > 0) return p.duration;
   const done = p.roundTimings.length;
   if (p.scriptLength > 0 && (done > 0 || p.bufferedEnd > 0)) {
-    const mean = done > 0
-      ? p.roundTimings.reduce((sum, r) => sum + Math.max(0, r.endTime - r.startTime), 0) / done
-      : p.bufferedEnd;
+    const mean =
+      done > 0
+        ? p.roundTimings.reduce((sum, r) => sum + Math.max(0, r.endTime - r.startTime), 0) / done
+        : p.bufferedEnd;
     return Math.max(p.bufferedEnd, mean * p.scriptLength);
   }
   return p.bufferedEnd;
@@ -212,7 +239,8 @@ export function pickCoverEmoji(raw: unknown): string | undefined {
   if (!trimmed) return undefined;
   let grapheme = Array.from(trimmed)[0]!;
   if (typeof Intl.Segmenter === 'function') {
-    const first = new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(trimmed)[Symbol.iterator]().next().value;
+    const segments = new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(trimmed);
+    const first = segments[Symbol.iterator]().next().value;
     if (first) grapheme = first.segment;
   }
   if (Array.from(grapheme).length > 12) return undefined;
@@ -248,15 +276,23 @@ export class OrderedChunkQueue {
 
   constructor(
     private readonly _sink: ChunkSink,
-    private readonly _canAccept: () => boolean = () => true,
+    private readonly _canAccept: () => boolean = () => true
   ) {}
 
-  get length(): number { return this._queue.length; }
-  get appending(): boolean { return this._appending; }
+  get length(): number {
+    return this._queue.length;
+  }
+  get appending(): boolean {
+    return this._appending;
+  }
   /** Nothing queued and nothing in flight. */
-  get idle(): boolean { return !this._appending && this._queue.length === 0; }
+  get idle(): boolean {
+    return !this._appending && this._queue.length === 0;
+  }
   /** Snapshot of the not-yet-appended chunks (tests). */
-  get pending(): ArrayBuffer[] { return this._queue.slice(); }
+  get pending(): ArrayBuffer[] {
+    return this._queue.slice();
+  }
 
   push(chunk: ArrayBuffer): void {
     this._queue.push(chunk);
@@ -272,7 +308,9 @@ export class OrderedChunkQueue {
   /** Resolves once the queue is idle — right away when it already is. */
   whenIdle(): Promise<void> {
     if (this.idle) return Promise.resolve();
-    return new Promise(resolve => { this._idleWaiters.push(resolve); });
+    return new Promise((resolve) => {
+      this._idleWaiters.push(resolve);
+    });
   }
 
   pump(): void {
@@ -327,7 +365,12 @@ let sessionOriginTabId: number | null = null;
 let resolveScriptPromise: (() => void) | null = null;
 let playPromise: Promise<void> | null = null;
 
-interface ScriptPortMessage { type: string; content?: string; error?: string; errorKey?: string }
+interface ScriptPortMessage {
+  type: string;
+  content?: string;
+  error?: string;
+  errorKey?: string;
+}
 interface AudioPortMessage {
   type: string;
   data?: string;
@@ -369,8 +412,16 @@ function resetPodcastState(): void {
 /** Free the playback resources (ports, audio element, MSE, buffers) and
  *  reset the playback mirror. Keeps nowPlaying metadata intact. */
 function teardownAudio(): void {
-  if (audioEl) { audioEl.pause(); audioEl.src = ''; audioEl = null; }
-  if (mediaSource) { safeEndOfStream(mediaSource); mediaSource = null; sourceBuffer = null; }
+  if (audioEl) {
+    audioEl.pause();
+    audioEl.src = '';
+    audioEl = null;
+  }
+  if (mediaSource) {
+    safeEndOfStream(mediaSource);
+    mediaSource = null;
+    sourceBuffer = null;
+  }
   safePortDisconnect(audioPort);
   audioPort = null;
   chunkQueue = null;
@@ -403,12 +454,12 @@ function initPlayback(): void {
   audioEl = audio;
   chunkQueue = new OrderedChunkQueue(
     {
-      append: chunk => {
+      append: (chunk) => {
         if (!sourceBuffer) throw new Error('sourceBuffer not open yet');
         sourceBuffer.appendBuffer(chunk);
       },
     },
-    () => sourceBuffer != null,
+    () => sourceBuffer != null
   );
   ms.addEventListener('sourceopen', () => {
     if (mediaSource !== ms || ms.sourceBuffers.length > 0) return;
@@ -534,7 +585,7 @@ async function generateScript(textContent: string, images: string[] = []): Promi
   };
   if (images.length > 0) req.images = images;
   port.postMessage(req);
-  await new Promise<void>(resolve => {
+  await new Promise<void>((resolve) => {
     resolveScriptPromise = resolve;
     port.onMessage.addListener((msg: ScriptPortMessage) => {
       if (msg.type === 'chunk' && msg.content) {
@@ -550,7 +601,7 @@ async function generateScript(textContent: string, images: string[] = []): Promi
         llmPort = null;
         resolveScriptPromise = null;
         if (!cancelled) {
-          setStatus('error', msg.errorKey ? t(msg.errorKey) : (msg.error || t('podcast.error')));
+          setStatus('error', msg.errorKey ? t(msg.errorKey) : msg.error || t('podcast.error'));
           resetPodcastState();
         }
         resolve();
@@ -561,7 +612,10 @@ async function generateScript(textContent: string, images: string[] = []): Promi
     port.onDisconnect.addListener(() => {
       llmPort = null;
       resolveScriptPromise = null;
-      if (cancelled) { resolve(); return; }
+      if (cancelled) {
+        resolve();
+        return;
+      }
       if (isNowPlayingGenerating()) {
         if (!fullScript) {
           setStatus('error', t('podcast.error'));
@@ -594,7 +648,7 @@ async function generateAudio(rounds: NlpRound[]): Promise<void> {
   audioSessionOpen = true;
   audioPort.postMessage({
     type: 'generate',
-    nlpTexts: rounds.map(r => ({ speaker: r.speaker, text: r.text })),
+    nlpTexts: rounds.map((r) => ({ speaker: r.speaker, text: r.text })),
     audioConfig: { format: 'mp3', sample_rate: 24000, speech_rate: 0 },
   });
   audioPort.onMessage.addListener((msg: AudioPortMessage) => {
@@ -623,7 +677,7 @@ async function generateAudio(rounds: NlpRound[]): Promise<void> {
       finishAudio();
     } else if (msg.type === 'error') {
       audioSessionOpen = false;
-      setStatus('error', msg.errorKey ? t(msg.errorKey) : (msg.error || t('podcast.audioError')));
+      setStatus('error', msg.errorKey ? t(msg.errorKey) : msg.error || t('podcast.audioError'));
       // Audio that already arrived stays playable (the card keeps its
       // controls while `hasAudio`): end that stream like the disconnect path
       // does, so the half programme is a complete file — seekable,

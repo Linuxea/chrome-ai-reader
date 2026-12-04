@@ -27,7 +27,11 @@ export const PARAGRAPH_SECONDS = 45;
 /** Video id of a YouTube watch / youtu.be / shorts / embed / live URL, else null. */
 export function youtubeVideoId(url: string): string | null {
   let u: URL;
-  try { u = new URL(url); } catch { return null; }
+  try {
+    u = new URL(url);
+  } catch {
+    return null;
+  }
   const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
   if (host === 'youtu.be') return u.pathname.slice(1).split('/')[0] || null;
   if (host !== 'youtube.com') return null;
@@ -66,13 +70,20 @@ export function parseCaptionTracks(html: string): CaptionTrack[] {
   const raw = jsonAt(html, at + key.length);
   if (!raw) return [];
   try {
-    const list = JSON.parse(raw) as { baseUrl?: string; languageCode?: string; kind?: string; name?: { simpleText?: string; runs?: { text: string }[] } }[];
-    return list.filter((t) => t.baseUrl).map((t) => ({
-      baseUrl: t.baseUrl!,
-      languageCode: t.languageCode ?? '',
-      kind: t.kind,
-      name: t.name?.simpleText ?? t.name?.runs?.map((r) => r.text).join('') ?? '',
-    }));
+    const list = JSON.parse(raw) as {
+      baseUrl?: string;
+      languageCode?: string;
+      kind?: string;
+      name?: { simpleText?: string; runs?: { text: string }[] };
+    }[];
+    return list
+      .filter((t) => t.baseUrl)
+      .map((t) => ({
+        baseUrl: t.baseUrl!,
+        languageCode: t.languageCode ?? '',
+        kind: t.kind,
+        name: t.name?.simpleText ?? t.name?.runs?.map((r) => r.text).join('') ?? '',
+      }));
   } catch {
     return [];
   }
@@ -99,10 +110,18 @@ export function pickCaptionTrack(tracks: CaptionTrack[], preferredLang = 'en'): 
 /** Cues from a timedtext `fmt=json3` body. */
 export function cuesFromJson3(body: string): Cue[] {
   let data: { events?: { tStartMs?: number; segs?: { utf8?: string }[] }[] };
-  try { data = JSON.parse(body); } catch { return []; }
+  try {
+    data = JSON.parse(body);
+  } catch {
+    return [];
+  }
   const out: Cue[] = [];
   for (const e of data.events ?? []) {
-    const text = (e.segs ?? []).map((s) => s.utf8 ?? '').join('').replace(/\s+/g, ' ').trim();
+    const text = (e.segs ?? [])
+      .map((s) => s.utf8 ?? '')
+      .join('')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (text) out.push({ startMs: e.tStartMs ?? 0, text });
   }
   return out;
@@ -125,7 +144,10 @@ export function cuesFromXml(body: string): Cue[] {
   const out: Cue[] = [];
   for (const m of body.matchAll(/<text\b[^>]*\bstart="([\d.]+)"[^>]*>([\s\S]*?)<\/text>/g)) {
     // Captions are double-escaped (`&amp;#39;`): decode twice.
-    const text = decodeEntities(decodeEntities(m[2])).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    const text = decodeEntities(decodeEntities(m[2]))
+      .replace(/<[^>]+>/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
     if (text) out.push({ startMs: Math.round(parseFloat(m[1]) * 1000), text });
   }
   return out;

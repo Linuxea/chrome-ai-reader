@@ -42,7 +42,10 @@ export function highlightParagraph(text: string, root: ParentNode = document): b
   for (const el of Array.from(root.querySelectorAll<HTMLElement>(BLOCK_SELECTOR))) {
     if (el.querySelector(BLOCK_SELECTOR)) continue;
     const t = norm(el.textContent || '');
-    if (t === target) { best = el; break; }
+    if (t === target) {
+      best = el;
+      break;
+    }
     if (!best && t.includes(probe)) best = el;
   }
   if (!best) return false;
@@ -53,6 +56,9 @@ export function highlightParagraph(text: string, root: ParentNode = document): b
   best.style.backgroundColor = 'rgba(255, 213, 79, 0.55)';
   clearTimeout(_flashTimer);
   const el = best;
-  _flashTimer = setTimeout(() => { el.style.backgroundColor = prev; el.style.transition = prevTransition; }, 2400);
+  _flashTimer = setTimeout(() => {
+    el.style.backgroundColor = prev;
+    el.style.transition = prevTransition;
+  }, 2400);
   return true;
 }

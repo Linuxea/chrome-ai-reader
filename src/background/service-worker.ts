@@ -3,16 +3,33 @@ import { callPodcast } from './sw-podcast';
 import { annotateChunk } from './sw-annotation';
 import { PORT_NAMES } from '../shared/protocol';
 import type {
-  AIChatRequest, SuggestRequest, PodcastAudioRequest, AnnotationRequest,
-  SelectionChangedMessage, FetchModelsMessage,
+  AIChatRequest,
+  SuggestRequest,
+  PodcastAudioRequest,
+  AnnotationRequest,
+  SelectionChangedMessage,
+  FetchModelsMessage,
 } from '../shared/protocol';
 import { registerPort, registerMessage, dispatchConnect, dispatchMessage } from './sw-router';
 import {
-  addHighlight, listHighlights, updateHighlightNote, deleteHighlight, allHighlights,
-  getCachedAnnotations, saveCachedAnnotations, respond,
+  addHighlight,
+  listHighlights,
+  updateHighlightNote,
+  deleteHighlight,
+  allHighlights,
+  getCachedAnnotations,
+  saveCachedAnnotations,
+  respond,
 } from './sw-highlights';
 import type { AnnotationCacheEntry } from '../shared/highlights';
-import { migrateSecretsToLocal, migrateQuickCommandsToSync, cleanupRemovedSettings, onSettingsChange, DEFAULT_API_BASE, DEFAULT_ANTHROPIC_API_BASE } from '../platform/settings';
+import {
+  migrateSecretsToLocal,
+  migrateQuickCommandsToSync,
+  cleanupRemovedSettings,
+  onSettingsChange,
+  DEFAULT_API_BASE,
+  DEFAULT_ANTHROPIC_API_BASE,
+} from '../platform/settings';
 import { setupContextMenus, onMenuClicked, onCommand } from './sw-menus';
 import { handleTranslate } from './sw-translate';
 import { listAnthropicModels } from './providers/anthropic';
@@ -28,9 +45,15 @@ cleanupRemovedSettings().catch((e: unknown) => console.error('removed-settings c
 
 // F8: context menu + shortcuts. Menus are rebuilt on install/startup and
 // when the UI language changes (their titles follow it).
-chrome.runtime.onInstalled?.addListener(() => { void setupContextMenus(); });
-chrome.runtime.onStartup?.addListener(() => { void setupContextMenus(); });
-onSettingsChange(['language'], () => { void setupContextMenus(); });
+chrome.runtime.onInstalled?.addListener(() => {
+  void setupContextMenus();
+});
+chrome.runtime.onStartup?.addListener(() => {
+  void setupContextMenus();
+});
+onSettingsChange(['language'], () => {
+  void setupContextMenus();
+});
 chrome.contextMenus?.onClicked.addListener(onMenuClicked);
 chrome.commands?.onCommand.addListener(onCommand);
 
@@ -58,7 +81,9 @@ registerPort(PORT_NAMES.SUGGEST_QUESTIONS, 'extension', async (msg, port) => {
 
 registerPort(PORT_NAMES.PODCAST_LLM, 'extension', async (msg, port) => {
   if (msg.type === 'generate') {
-    await callOpenAI([buildPodcastUserMessage(msg as unknown as PodcastLLMRequest)], port, { response_format: { type: 'json_object' } });
+    await callOpenAI([buildPodcastUserMessage(msg as unknown as PodcastLLMRequest)], port, {
+      response_format: { type: 'json_object' },
+    });
   }
 });
 
@@ -85,7 +110,9 @@ registerPort(PORT_NAMES.TRANSLATE, 'content', async (msg, port) => {
 registerMessage('selectionChanged', 'content', (msg, sender) => {
   const m = msg as unknown as SelectionChangedMessage;
   if (!m.forwarded) {
-    chrome.runtime.sendMessage({ action: 'selectionChanged', text: m.text, tabId: sender.tab?.id, forwarded: true }).catch(() => {});
+    chrome.runtime
+      .sendMessage({ action: 'selectionChanged', text: m.text, tabId: sender.tab?.id, forwarded: true })
+      .catch(() => {});
   }
 });
 
@@ -98,33 +125,70 @@ registerMessage('fetchModels', 'extension', (msg, _sender, sendResponse) => {
     return true;
   }
   const baseUrl = m.apiBase || DEFAULT_API_BASE;
-  fetch(`${baseUrl}/models`, { method: 'GET', headers: { 'Authorization': `Bearer ${m.apiKey}` } })
-    .then(res => { if (!res.ok) throw new Error(`Failed to fetch models (${res.status})`); return res.json(); })
-    .then((data: Record<string, unknown>) => { const models = ((data.data as { id: string }[]) || []).map(x => x.id); sendResponse({ success: true, models }); })
-    .catch((e: Error) => { sendResponse({ success: false, error: e.message }); });
+  fetch(`${baseUrl}/models`, { method: 'GET', headers: { Authorization: `Bearer ${m.apiKey}` } })
+    .then((res) => {
+      if (!res.ok) throw new Error(`Failed to fetch models (${res.status})`);
+      return res.json();
+    })
+    .then((data: Record<string, unknown>) => {
+      const models = ((data.data as { id: string }[]) || []).map((x) => x.id);
+      sendResponse({ success: true, models });
+    })
+    .catch((e: Error) => {
+      sendResponse({ success: false, error: e.message });
+    });
   return true;
 });
 
 // F6: highlights/notes and the annotation cache (IndexedDB lives here).
-registerMessage('highlights:add', 'content', (msg, sender, sendResponse) => respond(addHighlight({
-  exact: String(msg.exact ?? ''), prefix: String(msg.prefix ?? ''), suffix: String(msg.suffix ?? ''),
-  pageUrl: String(msg.pageUrl ?? sender.tab?.url ?? ''), title: String(msg.title ?? sender.tab?.title ?? ''), note: String(msg.note ?? ''),
-}), sendResponse, 'highlight'));
+registerMessage('highlights:add', 'content', (msg, sender, sendResponse) =>
+  respond(
+    addHighlight({
+      exact: String(msg.exact ?? ''),
+      prefix: String(msg.prefix ?? ''),
+      suffix: String(msg.suffix ?? ''),
+      pageUrl: String(msg.pageUrl ?? sender.tab?.url ?? ''),
+      title: String(msg.title ?? sender.tab?.title ?? ''),
+      note: String(msg.note ?? ''),
+    }),
+    sendResponse,
+    'highlight'
+  )
+);
 registerMessage('highlights:list', 'content', (msg, sender, sendResponse) =>
-  respond(listHighlights(String(msg.pageUrl ?? sender.tab?.url ?? '')), sendResponse, 'highlights'));
-registerMessage('highlights:update', 'extension', (msg, _s, sendResponse) => respond(updateHighlightNote(String(msg.id), String(msg.note ?? '')), sendResponse));
-registerMessage('highlights:delete', 'extension', (msg, _s, sendResponse) => respond(deleteHighlight(String(msg.id)), sendResponse));
-registerMessage('highlights:all', 'extension', (_m, _s, sendResponse) => respond(allHighlights(), sendResponse, 'highlights'));
-registerMessage('annotations:get', 'content', (msg, _s, sendResponse) => respond(getCachedAnnotations(String(msg.key)), sendResponse, 'entry'));
-registerMessage('annotations:save', 'content', (msg, _s, sendResponse) => respond(saveCachedAnnotations({
-  key: String(msg.key), results: (msg.results as AnnotationCacheEntry['results']) ?? [], createdAt: Date.now(),
-}), sendResponse));
+  respond(listHighlights(String(msg.pageUrl ?? sender.tab?.url ?? '')), sendResponse, 'highlights')
+);
+registerMessage('highlights:update', 'extension', (msg, _s, sendResponse) =>
+  respond(updateHighlightNote(String(msg.id), String(msg.note ?? '')), sendResponse)
+);
+registerMessage('highlights:delete', 'extension', (msg, _s, sendResponse) =>
+  respond(deleteHighlight(String(msg.id)), sendResponse)
+);
+registerMessage('highlights:all', 'extension', (_m, _s, sendResponse) =>
+  respond(allHighlights(), sendResponse, 'highlights')
+);
+registerMessage('annotations:get', 'content', (msg, _s, sendResponse) =>
+  respond(getCachedAnnotations(String(msg.key)), sendResponse, 'entry')
+);
+registerMessage('annotations:save', 'content', (msg, _s, sendResponse) =>
+  respond(
+    saveCachedAnnotations({
+      key: String(msg.key),
+      results: (msg.results as AnnotationCacheEntry['results']) ?? [],
+      createdAt: Date.now(),
+    }),
+    sendResponse
+  )
+);
 
 chrome.runtime.onConnect.addListener(dispatchConnect);
 chrome.runtime.onMessage.addListener(dispatchMessage);
 
 /** Podcast script request → one user message; pending images become image_url parts. */
-export function buildPodcastUserMessage(req: PodcastLLMRequest): { role: 'user'; content: string | MessageContentPart[] } {
+export function buildPodcastUserMessage(req: PodcastLLMRequest): {
+  role: 'user';
+  content: string | MessageContentPart[];
+} {
   const text = `${req.prompt}\n\n${req.text}`;
   if (!req.images || req.images.length === 0) return { role: 'user', content: text };
   const parts: MessageContentPart[] = [{ type: 'text', text }];

@@ -16,18 +16,24 @@ import { formatDuration } from '@/shared/format';
 import { usePodcastStore } from '@/panel/stores/podcast-store';
 import { useTabsStore } from '@/panel/stores/tabs-store';
 import { activateTab } from '@/platform/tabs';
-import { handlePlayPause, mainAction, playbackExtent, replayPodcast, stopPodcast } from '@/panel/lib/podcast-controller';
+import {
+  handlePlayPause,
+  mainAction,
+  playbackExtent,
+  replayPodcast,
+  stopPodcast,
+} from '@/panel/lib/podcast-controller';
 import { PodcastCover, type CoverState } from './PodcastCover';
 
 export function PodcastMiniPlayer(): JSX.Element | null {
-  const np = usePodcastStore(s => s.nowPlaying);
-  const playing = usePodcastStore(s => s.playing);
-  const currentTime = usePodcastStore(s => s.currentTime);
-  const duration = usePodcastStore(s => s.duration);
-  const bufferedEnd = usePodcastStore(s => s.bufferedEnd);
-  const roundTimings = usePodcastStore(s => s.roundTimings);
-  const hasAudio = usePodcastStore(s => s.hasAudio);
-  const activeTabId = useTabsStore(s => s.activeTabId);
+  const np = usePodcastStore((s) => s.nowPlaying);
+  const playing = usePodcastStore((s) => s.playing);
+  const currentTime = usePodcastStore((s) => s.currentTime);
+  const duration = usePodcastStore((s) => s.duration);
+  const bufferedEnd = usePodcastStore((s) => s.bufferedEnd);
+  const roundTimings = usePodcastStore((s) => s.roundTimings);
+  const hasAudio = usePodcastStore((s) => s.hasAudio);
+  const activeTabId = useTabsStore((s) => s.activeTabId);
 
   // No session at all → not even the (exit-animating) wrapper is needed.
   if (!np) return null;
@@ -45,7 +51,11 @@ export function PodcastMiniPlayer(): JSX.Element | null {
       : '';
   const mainLabel = pending
     ? t('podcast.miniGenerating')
-    : action === 'pause' ? t('podcast.pause') : action === 'replay' ? t('podcast.replay') : t('podcast.play');
+    : action === 'pause'
+      ? t('podcast.pause')
+      : action === 'replay'
+        ? t('podcast.replay')
+        : t('podcast.play');
 
   return (
     <AnimatePresence initial={false}>
@@ -86,7 +96,11 @@ export function PodcastMiniPlayer(): JSX.Element | null {
             }}
           >
             {pending ? (
-              <span className="podcast-eq podcast-mini-busy" aria-hidden="true"><i /><i /><i /></span>
+              <span className="podcast-eq podcast-mini-busy" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
             ) : action === 'pause' ? (
               <Pause size={12} fill="currentColor" />
             ) : action === 'replay' ? (

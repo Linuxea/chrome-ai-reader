@@ -49,5 +49,3 @@
  * @property {boolean} isPodcastGenerating - Whether a podcast is being generated
  * @property {number} imageIndex - Index counter for pending preview-bar images
  */
-
-

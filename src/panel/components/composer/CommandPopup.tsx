@@ -8,14 +8,18 @@ import { t } from '@/shared/i18n.js';
  * keydown (the popup must not steal focus from the textarea). The text typed
  * after the command name rides along as the draft (legacy semantics).
  */
-export function CommandPopup({ onPick }: { onPick: (prompt: string, display: string, draft: string | undefined) => void }) {
-  const popup = useUIStore(s => s.commandPopup);
-  const quickCommands = useTabsStore(s => s.quickCommands);
+export function CommandPopup({
+  onPick,
+}: {
+  onPick: (prompt: string, display: string, draft: string | undefined) => void;
+}) {
+  const popup = useUIStore((s) => s.commandPopup);
+  const quickCommands = useTabsStore((s) => s.quickCommands);
 
   if (!popup.open) return null;
 
   const query = popup.query.replace(/^\//, '');
-  const matches = quickCommands.filter(c => c.name.toLowerCase().includes(query.toLowerCase()));
+  const matches = quickCommands.filter((c) => c.name.toLowerCase().includes(query.toLowerCase()));
   const highlighted = Math.min(popup.highlighted, Math.max(matches.length - 1, 0));
 
   return (
@@ -29,7 +33,7 @@ export function CommandPopup({ onPick }: { onPick: (prompt: string, display: str
             aria-selected={i === highlighted}
             className={`command-item${i === highlighted ? ' highlighted' : ''}`}
             onMouseEnter={() => useUIStore.getState().setCommandHighlight(i)}
-            onMouseDown={e => e.preventDefault()}
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => pick(cmd.name, cmd.prompt)}
           >
             <span className="command-name">{cmd.name}</span>
@@ -54,5 +58,5 @@ export function commandMatchesCount(): number {
   const quickCommands = useTabsStore.getState().quickCommands;
   if (!popup.open) return 0;
   const query = popup.query.replace(/^\//, '');
-  return quickCommands.filter(c => c.name.toLowerCase().includes(query.toLowerCase())).length;
+  return quickCommands.filter((c) => c.name.toLowerCase().includes(query.toLowerCase())).length;
 }

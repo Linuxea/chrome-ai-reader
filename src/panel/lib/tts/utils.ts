@@ -9,25 +9,27 @@
  */
 
 export function stripMarkdown(text: string): string {
-  return text
-    .replace(/\[#\d+\]/g, '') // citation labels — not meant to be read aloud
-    .replace(/```[\s\S]*?```/g, '')
-    .replace(/`([^`]+)`/g, '$1')
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
-    .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
-    // tables: separator rows out, cell pipes read as pauses
-    .replace(/^[ \t]*\|?[\s:|-]*\|[\s:|-]*$/gm, '')
-    .replace(/\|/g, ' ')
-    .replace(/#{1,6}\s+/g, '')
-    .replace(/\*\*([^*]+)\*\*/g, '$1')
-    .replace(/\*([^*]+)\*/g, '$1')
-    .replace(/__([^_]+)__/g, '$1')
-    .replace(/_([^_]+)_/g, '$1')
-    .replace(/~~([^~]+)~~/g, '$1')
-    .replace(/^[-*+]\s+/gm, '')
-    .replace(/^\d+\.\s+/gm, '')
-    .replace(/^>\s+/gm, '')
-    .trim();
+  return (
+    text
+      .replace(/\[#\d+\]/g, '') // citation labels — not meant to be read aloud
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, '$1')
+      .replace(/!\[([^\]]*)\]\([^)]+\)/g, '$1')
+      // tables: separator rows out, cell pipes read as pauses
+      .replace(/^[ \t]*\|?[\s:|-]*\|[\s:|-]*$/gm, '')
+      .replace(/\|/g, ' ')
+      .replace(/#{1,6}\s+/g, '')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/__([^_]+)__/g, '$1')
+      .replace(/_([^_]+)_/g, '$1')
+      .replace(/~~([^~]+)~~/g, '$1')
+      .replace(/^[-*+]\s+/gm, '')
+      .replace(/^\d+\.\s+/gm, '')
+      .replace(/^>\s+/gm, '')
+      .trim()
+  );
 }
 
 export const SENTENCE_ENDS = '。！？.!?';

@@ -11,7 +11,7 @@ npm run test:watch  # vitest (watch mode)
 npm run test:coverage  # vitest run --coverage
 npm run lint   # eslint (JS + TS via typescript-eslint) && lint:deps
 npm run lint:deps  # dependency-cruiser: layer rules + no import cycles (.dependency-cruiser.cjs)
-npm run format # prettier --write 'src/**/*.js' — JS only; the TS files that make up most of src/ are NOT covered
+npm run format # prettier --write 'src/**/*.{js,ts,tsx}' (config: .prettierrc — single quotes, semi, 120 cols, es5 trailing commas)
 npx tsc --noEmit  # TypeScript type check (strict:true)
 ```
 

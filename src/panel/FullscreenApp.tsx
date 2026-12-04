@@ -58,7 +58,11 @@ export function FullscreenApp({ bindTabId }: { bindTabId: number }) {
             <HistoryList />
           </div>
           <div className="fs-sidebar-footer">
-            <button className="icon-btn" title={t('notes.title')} onClick={() => useUIStore.getState().openSheet('notes')}>
+            <button
+              className="icon-btn"
+              title={t('notes.title')}
+              onClick={() => useUIStore.getState().openSheet('notes')}
+            >
               <StickyNote size={16} />
             </button>
             <button className="icon-btn" title={t('settings.toggleDark')} onClick={toggleTheme}>

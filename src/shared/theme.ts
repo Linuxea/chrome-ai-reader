@@ -8,7 +8,9 @@ export function applyTheme(dark: boolean, themeName: string | undefined | null, 
   // dark-mode users don't get a light flash while chrome.storage resolves.
   try {
     localStorage.setItem(THEME_CACHE_KEY, JSON.stringify({ dark, themeName: themeName || 'sujian' }));
-  } catch { /* localStorage unavailable — cache is best-effort */ }
+  } catch {
+    /* localStorage unavailable — cache is best-effort */
+  }
   if (!toggleBtn) return;
   const moonIcon = toggleBtn.querySelector('.theme-icon-moon') as HTMLElement | null;
   const sunIcon = toggleBtn.querySelector('.theme-icon-sun') as HTMLElement | null;

@@ -45,13 +45,9 @@ export function rollbackTrailingUserMessage(tabState: TabState, tabId: number): 
  *
  * @returns the index where truncation began, or -1 if nothing was removed.
  */
-export function truncateHistoryFromUserContent(
-  tabState: TabState,
-  userContent: string,
-  tabId: number,
-): number {
+export function truncateHistoryFromUserContent(tabState: TabState, userContent: string, tabId: number): number {
   const hist = tabState.conversationHistory;
-  const idx = hist.findLastIndex(m => m.role === 'user' && normalizeContent(m.content) === userContent);
+  const idx = hist.findLastIndex((m) => m.role === 'user' && normalizeContent(m.content) === userContent);
   if (idx !== -1) {
     hist.splice(idx, hist.length - idx);
     state.persistForTab(tabId);
@@ -70,7 +66,7 @@ export function truncateHistoryFromUserContent(
  */
 export function truncateHistoryFromId(tabState: TabState, id: string, tabId: number): number {
   const hist = tabState.conversationHistory;
-  const idx = hist.findIndex(m => m.id === id);
+  const idx = hist.findIndex((m) => m.id === id);
   if (idx !== -1) {
     hist.splice(idx, hist.length - idx);
     state.persistForTab(tabId);
@@ -87,7 +83,7 @@ function normalizeContent(content: ChatMessage['content']): string {
   if (typeof content === 'string') return content;
   return content
     .filter((p): p is Extract<NonNullable<ChatMessage['content']>[number], { type: 'text' }> => p.type === 'text')
-    .map(p => p.text)
+    .map((p) => p.text)
     .join('\n');
 }
 
@@ -117,7 +113,7 @@ export const ROOT_BRANCH = '__root__';
 
 /** The branch anchor of the message at `index`: the id of the message before it. */
 export function anchorAt(history: ChatMessage[], index: number): string {
-  return index > 0 ? history[index - 1].id ?? ROOT_BRANCH : ROOT_BRANCH;
+  return index > 0 ? (history[index - 1].id ?? ROOT_BRANCH) : ROOT_BRANCH;
 }
 
 /**
@@ -129,7 +125,7 @@ export function anchorAt(history: ChatMessage[], index: number): string {
  */
 export function branchFromId(tabState: TabState, id: string, tabId: number): number {
   const hist = tabState.conversationHistory;
-  const idx = hist.findIndex(m => m.id === id);
+  const idx = hist.findIndex((m) => m.id === id);
   if (idx === -1) return -1;
   const anchor = anchorAt(hist, idx);
   const removed = hist.splice(idx, hist.length - idx);
@@ -158,7 +154,7 @@ export function switchBranch(tabState: TabState, anchor: string, to: number, tab
   const set = tabState.branches?.[anchor];
   if (!set || to < 0 || to >= set.tails.length || to === set.active) return false;
   const hist = tabState.conversationHistory;
-  const start = anchor === ROOT_BRANCH ? 0 : hist.findIndex(m => m.id === anchor) + 1;
+  const start = anchor === ROOT_BRANCH ? 0 : hist.findIndex((m) => m.id === anchor) + 1;
   if (anchor !== ROOT_BRANCH && start === 0) return false; // anchor not on the live path
   set.tails[set.active] = hist.splice(start, hist.length - start);
   hist.push(...(set.tails[to] ?? []));

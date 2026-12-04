@@ -76,20 +76,27 @@ export function usePanelLiftoff(opts: PanelLiftoffOptions = {}): void {
       if (activeInfo.tabId === core.getActiveTabId()) return;
       // F17: the fullscreen chat tab is this conversation's OTHER window, not
       // a new conversation — activating it must not blank this panel.
-      if (await fullscreenLinkedTabOf(activeInfo.tabId) != null) return;
+      if ((await fullscreenLinkedTabOf(activeInfo.tabId)) != null) return;
       // The outgoing tab's generation keeps running in the background — its
       // isGenerating flag must survive the switch (store semantics keep it).
       await useTabsStore.getState().switchToTab(activeInfo.tabId);
     };
 
     if (followTabActivation) {
-      void chrome.windows?.getCurrent?.().then(w => { panelWindowId = w.id; }).catch(() => { /* keep unfiltered */ });
+      void chrome.windows
+        ?.getCurrent?.()
+        .then((w) => {
+          panelWindowId = w.id;
+        })
+        .catch(() => {
+          /* keep unfiltered */
+        });
       chrome.tabs.onActivated.addListener(onActivated);
     }
     chrome.runtime.onMessage.addListener(onRuntimeMessage);
 
     // Custom system prompt edits in the options page apply live.
-    const offSystemPrompt = onSyncChange('systemPrompt', v => {
+    const offSystemPrompt = onSyncChange('systemPrompt', (v) => {
       useTabsStore.getState().setCustomSystemPrompt((v as string) || '');
     });
 
@@ -100,25 +107,28 @@ export function usePanelLiftoff(opts: PanelLiftoffOptions = {}): void {
     // the SIDE panel; a fullscreen tab eating the TTL-guarded action would
     // leave the panel with nothing to run.
     let cancelled = false;
-    void useTabsStore.getState().init(bindTabId).then(async () => {
-      if (cancelled) return;
-      const tabId = core.getActiveTabId();
-      if (tabId != null) {
-        // F17: a stored in-flight flag may belong to a LIVE sibling surface
-        // (this panel just opened mid-answer) — adopt it; a stale one (dead
-        // writer) is released by the stop button's self-heal.
-        await adoptStoredInFlightFlag(tabId);
+    void useTabsStore
+      .getState()
+      .init(bindTabId)
+      .then(async () => {
         if (cancelled) return;
-        // The panel may have opened while the FULLSCREEN tab was focused —
-        // tabs.query resolved to that page. Bind the conversation's tab
-        // (the fullscreen URL carries it) instead of the empty page state.
-        const linked = await fullscreenLinkedTabOf(tabId);
-        if (!cancelled && linked != null && linked !== tabId) {
-          await useTabsStore.getState().switchToTab(linked);
+        const tabId = core.getActiveTabId();
+        if (tabId != null) {
+          // F17: a stored in-flight flag may belong to a LIVE sibling surface
+          // (this panel just opened mid-answer) — adopt it; a stale one (dead
+          // writer) is released by the stop button's self-heal.
+          await adoptStoredInFlightFlag(tabId);
+          if (cancelled) return;
+          // The panel may have opened while the FULLSCREEN tab was focused —
+          // tabs.query resolved to that page. Bind the conversation's tab
+          // (the fullscreen URL carries it) instead of the empty page state.
+          const linked = await fullscreenLinkedTabOf(tabId);
+          if (!cancelled && linked != null && linked !== tabId) {
+            await useTabsStore.getState().switchToTab(linked);
+          }
         }
-      }
-      if (!cancelled && panelActions) initPanelActions();
-    });
+        if (!cancelled && panelActions) initPanelActions();
+      });
 
     return () => {
       cancelled = true;

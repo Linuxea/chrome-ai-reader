@@ -17,7 +17,7 @@ interface UsageRow {
 }
 
 export function UsageSection() {
-  useSettingsStore(s => s.lang);
+  useSettingsStore((s) => s.lang);
   const [rangeDays, setRangeDays] = useState(7);
   const [rows, setRows] = useState<UsageRow[] | null>(null);
 
@@ -45,18 +45,14 @@ export function UsageSection() {
       inputTokens: acc.inputTokens + r.inputTokens,
       outputTokens: acc.outputTokens + r.outputTokens,
     }),
-    { requests: 0, inputTokens: 0, outputTokens: 0 },
+    { requests: 0, inputTokens: 0, outputTokens: 0 }
   );
 
   return (
     <SectionCard title={t('settings.usage')}>
       <p className="field-hint">{t('settings.usage.hint')}</p>
       <div className="usage-controls">
-        <select
-          className="field-input"
-          value={rangeDays}
-          onChange={e => setRangeDays(Number(e.target.value) || 7)}
-        >
+        <select className="field-input" value={rangeDays} onChange={(e) => setRangeDays(Number(e.target.value) || 7)}>
           <option value={1}>{t('settings.usage.today')}</option>
           <option value={7}>{t('settings.usage.week')}</option>
           <option value={30}>{t('settings.usage.month')}</option>
@@ -78,7 +74,7 @@ export function UsageSection() {
             </tr>
           </thead>
           <tbody>
-            {rows.map(r => (
+            {rows.map((r) => (
               <tr key={r.model}>
                 <td>{r.model}</td>
                 <td>{fmt(r.requests)}</td>

@@ -13,7 +13,11 @@ export const MAX_ATTACHED_TABS = 4;
  *  BEFORE consuming, so an oversized draft stays put for the user to trim. */
 export const MAX_IMAGE_PAYLOAD_BYTES = 10 * 1024 * 1024;
 
-export function safeTruncate(text: string | undefined | null, maxLen: number, suffix?: string): string | undefined | null {
+export function safeTruncate(
+  text: string | undefined | null,
+  maxLen: number,
+  suffix?: string
+): string | undefined | null {
   if (!text) return text;
   const chars = [...text];
   if (chars.length <= maxLen) return text;

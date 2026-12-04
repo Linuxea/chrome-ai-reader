@@ -15,8 +15,12 @@ import { stripImagesForPersistence } from '@/shared/strip-images';
 import { downloadFile, sanitizeFilename } from '@/shared/download';
 import type { ChatMessage } from '@/shared/types';
 import {
-  listChats, getChat, putChat, deleteChatRecord,
-  type ChatHistoryEntry, type DisplayMessage,
+  listChats,
+  getChat,
+  putChat,
+  deleteChatRecord,
+  type ChatHistoryEntry,
+  type DisplayMessage,
 } from '@/shared/chats-db';
 import * as core from '@/panel/state';
 import { useTabsStore } from '@/panel/stores/tabs-store';
@@ -92,19 +96,25 @@ export function saveCurrentChat(tabIdArg?: number): Promise<void> {
     chatTitle: ts.chatTitle ?? '',
     pageTitle: ts.pageTitle,
     pageUrl: ts.pageUrl,
-    conversationHistory: ts.conversationHistory
-      .filter(m => m.role !== 'system')
-      .map(stripImagesForPersistence),
+    conversationHistory: ts.conversationHistory.filter((m) => m.role !== 'system').map(stripImagesForPersistence),
   };
 
   const run = _saveQueue.then(() => writeChat(snapshot));
-  _saveQueue = run.catch(() => { /* keep the queue alive */ });
+  _saveQueue = run.catch(() => {
+    /* keep the queue alive */
+  });
   return run;
 }
 
 async function writeChat(snap: {
-  id: string; isNew: boolean; now: number; messages: DisplayMessage[];
-  chatTitle: string; pageTitle: string; pageUrl?: string; conversationHistory: ChatMessage[];
+  id: string;
+  isNew: boolean;
+  now: number;
+  messages: DisplayMessage[];
+  chatTitle: string;
+  pageTitle: string;
+  pageUrl?: string;
+  conversationHistory: ChatMessage[];
 }): Promise<void> {
   await withChatRecordLock(snap.id, async () => {
     const existing = await getChat(snap.id);
@@ -150,18 +160,22 @@ export function syncChatTitleToRecord(tabId: number): void {
   const chatId = ts?.currentChatId;
   const title = ts?.chatTitle?.trim();
   if (!chatId || !title) return;
-  const run = _saveQueue.then(() => withChatRecordLock(chatId, async () => {
-    const existing = await getChat(chatId);
-    // No record (never saved / deleted meanwhile) — nothing to update.
-    if (existing && existing.title !== title) {
-      await putChat({ ...existing, title });
-    }
-  }));
-  _saveQueue = run.catch(() => { /* keep the queue alive */ });
+  const run = _saveQueue.then(() =>
+    withChatRecordLock(chatId, async () => {
+      const existing = await getChat(chatId);
+      // No record (never saved / deleted meanwhile) — nothing to update.
+      if (existing && existing.title !== title) {
+        await putChat({ ...existing, title });
+      }
+    })
+  );
+  _saveQueue = run.catch(() => {
+    /* keep the queue alive */
+  });
 }
 
 export function generateTitle(messages: DisplayMessage[]): string {
-  const firstUser = messages.find(m => m.role === 'user');
+  const firstUser = messages.find((m) => m.role === 'user');
   if (firstUser) {
     const text = firstUser.content.slice(0, 30);
     return text.length < firstUser.content.length ? `${text}...` : text;
@@ -222,7 +236,12 @@ export function exportCurrentChat(): void {
   const lines: string[] = [`# ${ts.chatTitle || ts.pageTitle || t('app.fullName')}`, ''];
   for (const m of ts.conversationHistory) {
     if (m.role === 'user') {
-      lines.push(`## ${t('chat.user') || 'Q'}`, '', m.meta?.displayText ?? (typeof m.content === 'string' ? m.content : ''), '');
+      lines.push(
+        `## ${t('chat.user') || 'Q'}`,
+        '',
+        m.meta?.displayText ?? (typeof m.content === 'string' ? m.content : ''),
+        ''
+      );
     } else if (m.role === 'assistant') {
       lines.push(`## ${t('chat.assistant') || 'A'}`, '', typeof m.content === 'string' ? m.content : '', '');
     }

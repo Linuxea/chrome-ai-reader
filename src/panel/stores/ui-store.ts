@@ -49,23 +49,23 @@ export const useUIStore = create<UIStore>()((set, get) => ({
   commandPopup: { open: false, query: '', highlighted: 0 },
   shareMsgId: null,
 
-  openSheet: id => set({ sheet: id }),
+  openSheet: (id) => set({ sheet: id }),
   closeSheet: () => set({ sheet: null }),
 
   openCommandPopup: () => set({ commandPopup: { open: true, query: '', highlighted: 0 } }),
   closeCommandPopup: () => set({ commandPopup: { open: false, query: '', highlighted: 0 } }),
-  setCommandQuery: query => set({ commandPopup: { open: true, query, highlighted: 0 } }),
-  setCommandHighlight: index =>
-    set(s => (s.commandPopup.open ? { commandPopup: { ...s.commandPopup, highlighted: index } } : s)),
+  setCommandQuery: (query) => set({ commandPopup: { open: true, query, highlighted: 0 } }),
+  setCommandHighlight: (index) =>
+    set((s) => (s.commandPopup.open ? { commandPopup: { ...s.commandPopup, highlighted: index } } : s)),
 
-  openShare: msgId => set({ shareMsgId: msgId }),
+  openShare: (msgId) => set({ shareMsgId: msgId }),
   closeShare: () => set({ shareMsgId: null }),
 
   pushToast: (message, kind = 'info') => {
     const toast: Toast = { id: genId(), message, kind };
-    set(s => ({ toasts: [...s.toasts, toast] }));
+    set((s) => ({ toasts: [...s.toasts, toast] }));
     setTimeout(() => get().dismissToast(toast.id), TOAST_MS);
   },
 
-  dismissToast: id => set(s => ({ toasts: s.toasts.filter(t => t.id !== id) })),
+  dismissToast: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),
 }));

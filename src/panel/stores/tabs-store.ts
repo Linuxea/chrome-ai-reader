@@ -87,9 +87,9 @@ function mirrorCore(): Partial<TabsStoreState> {
 function installBridge(): void {
   if (bridgeInstalled) return;
   bridgeInstalled = true;
-  core.subscribe('tabSwitched', () => useTabsStore.setState(s => ({ ...mirrorCore(), version: s.version + 1 })));
-  core.subscribe('isGenerating', v => useTabsStore.setState({ isGenerating: v }));
-  core.subscribe('pageInvalidated', () => useTabsStore.setState(s => ({ version: s.version + 1 })));
+  core.subscribe('tabSwitched', () => useTabsStore.setState((s) => ({ ...mirrorCore(), version: s.version + 1 })));
+  core.subscribe('isGenerating', (v) => useTabsStore.setState({ isGenerating: v }));
+  core.subscribe('pageInvalidated', () => useTabsStore.setState((s) => ({ version: s.version + 1 })));
 }
 
 export const useTabsStore = create<TabsStoreState>()((set, get) => ({
@@ -105,43 +105,76 @@ export const useTabsStore = create<TabsStoreState>()((set, get) => ({
     // F17: the fullscreen page binds the conversation's tab (its URL's `tab`
     // param) — itself being a tab, the active-tab query would resolve to it.
     await core.initState(bindTabId != null ? { bindTabId } : undefined);
-    set(s => ({ ...mirrorCore(), version: s.version + 1 }));
+    set((s) => ({ ...mirrorCore(), version: s.version + 1 }));
   },
 
-  switchToTab: async tabId => {
+  switchToTab: async (tabId) => {
     await core.switchToTab(tabId);
-    set(s => ({ ...mirrorCore(), version: s.version + 1 }));
+    set((s) => ({ ...mirrorCore(), version: s.version + 1 }));
   },
 
-  bump: () => set(s => ({ version: s.version + 1, ...mirrorCore() })),
+  bump: () => set((s) => ({ version: s.version + 1, ...mirrorCore() })),
 
-  setPageContent: v => { core.setPageContent(v); get().bump(); },
-  setPageExcerpt: v => { core.setPageExcerpt(v); get().bump(); },
-  setPageTitle: v => { core.setPageTitle(v); get().bump(); },
-  setSelectedText: v => { core.setSelectedText(v); get().bump(); },
-  setCurrentChatId: v => { core.setCurrentChatId(v); get().bump(); },
-  setChatTitle: v => { core.setChatTitle(v); get().bump(); },
-  setImageIndex: v => { core.setImageIndex(v); get().bump(); },
-  setIsPodcastGenerating: v => { core.setIsPodcastGenerating(v); get().bump(); },
-  setCustomSystemPrompt: v => { core.setCustomSystemPrompt(v); set({ customSystemPrompt: v }); },
-  setQuickCommands: v => { core.setQuickCommands(v); set({ quickCommands: [...v] }); },
-  setSuggestQuestionsEnabled: v => { core.setSuggestQuestionsEnabled(v); set({ suggestQuestionsEnabled: v }); },
+  setPageContent: (v) => {
+    core.setPageContent(v);
+    get().bump();
+  },
+  setPageExcerpt: (v) => {
+    core.setPageExcerpt(v);
+    get().bump();
+  },
+  setPageTitle: (v) => {
+    core.setPageTitle(v);
+    get().bump();
+  },
+  setSelectedText: (v) => {
+    core.setSelectedText(v);
+    get().bump();
+  },
+  setCurrentChatId: (v) => {
+    core.setCurrentChatId(v);
+    get().bump();
+  },
+  setChatTitle: (v) => {
+    core.setChatTitle(v);
+    get().bump();
+  },
+  setImageIndex: (v) => {
+    core.setImageIndex(v);
+    get().bump();
+  },
+  setIsPodcastGenerating: (v) => {
+    core.setIsPodcastGenerating(v);
+    get().bump();
+  },
+  setCustomSystemPrompt: (v) => {
+    core.setCustomSystemPrompt(v);
+    set({ customSystemPrompt: v });
+  },
+  setQuickCommands: (v) => {
+    core.setQuickCommands(v);
+    set({ quickCommands: [...v] });
+  },
+  setSuggestQuestionsEnabled: (v) => {
+    core.setSuggestQuestionsEnabled(v);
+    set({ suggestQuestionsEnabled: v });
+  },
 
   setGeneratingForTab: (tabId, v) => {
     core.setGeneratingForTab(tabId, v);
     // Mirror ourselves: the core only notifies `isGenerating` for the active
     // tab, and bump regardless so a background tab's flag flip re-renders.
-    set(s => ({ isGenerating: tabId === s.activeTabId ? v : s.isGenerating, version: s.version + 1 }));
+    set((s) => ({ isGenerating: tabId === s.activeTabId ? v : s.isGenerating, version: s.version + 1 }));
   },
 
-  appendMessage: msg => {
+  appendMessage: (msg) => {
     const { tabId, ts } = activePair();
     if (!ts || tabId == null) return;
     historyOps.appendMessage(ts, msg, tabId);
     get().bump();
   },
 
-  setConversationHistory: v => {
+  setConversationHistory: (v) => {
     core.setConversationHistory(v);
     get().bump();
   },
@@ -159,7 +192,7 @@ export const useTabsStore = create<TabsStoreState>()((set, get) => ({
     return removed;
   },
 
-  truncateHistoryFromUserContent: userContent => {
+  truncateHistoryFromUserContent: (userContent) => {
     const { tabId, ts } = activePair();
     if (!ts || tabId == null) return -1;
     const idx = historyOps.truncateHistoryFromUserContent(ts, userContent, tabId);
@@ -167,7 +200,7 @@ export const useTabsStore = create<TabsStoreState>()((set, get) => ({
     return idx;
   },
 
-  truncateHistoryFromId: id => {
+  truncateHistoryFromId: (id) => {
     const { tabId, ts } = activePair();
     if (!ts || tabId == null) return -1;
     const idx = historyOps.truncateHistoryFromId(ts, id, tabId);
@@ -175,7 +208,7 @@ export const useTabsStore = create<TabsStoreState>()((set, get) => ({
     return idx;
   },
 
-  branchFromId: id => {
+  branchFromId: (id) => {
     const { tabId, ts } = activePair();
     if (!ts || tabId == null) return -1;
     const idx = historyOps.branchFromId(ts, id, tabId);
@@ -214,7 +247,7 @@ function activePair(): { tabId: number | null; ts: TabState | null } {
  * the SAME object across bumps — derive display data during render.
  */
 export function useActiveTabState(): TabState | null {
-  useTabsStore(s => s.version); // mutation signal
-  const activeTabId = useTabsStore(s => s.activeTabId);
+  useTabsStore((s) => s.version); // mutation signal
+  const activeTabId = useTabsStore((s) => s.activeTabId);
   return activeTabId != null ? core.getStateForTab(activeTabId) : null;
 }

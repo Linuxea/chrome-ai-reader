@@ -15,8 +15,8 @@ import { t } from '@/shared/i18n.js';
  * never torn down — a sheet is pure chrome, so closing it is free.
  */
 export function Sheets() {
-  const sheet = useUIStore(s => s.sheet);
-  const closeSheet = useUIStore(s => s.closeSheet);
+  const sheet = useUIStore((s) => s.sheet);
+  const closeSheet = useUIStore((s) => s.closeSheet);
   return (
     <AnimatePresence>
       {sheet && (
@@ -55,7 +55,12 @@ function HistorySheet({ onClose }: { onClose: () => void }) {
         title={t('sidebar.history')}
         onClose={onClose}
         extra={
-          <button className="btn-ghost" onClick={() => { exportCurrentChat(); }}>
+          <button
+            className="btn-ghost"
+            onClick={() => {
+              exportCurrentChat();
+            }}
+          >
             <Download size={13} /> {t('sidebar.exportChat')}
           </button>
         }
@@ -69,10 +74,12 @@ function HistorySheet({ onClose }: { onClose: () => void }) {
 
 function NotesSheet({ onClose }: { onClose: () => void }) {
   const [notes, setNotes] = useState<Highlight[] | null>(null);
-  const setSelectedText = useTabsStore(s => s.setSelectedText);
-  const setDraftText = useComposerStore(s => s.setDraftText);
+  const setSelectedText = useTabsStore((s) => s.setSelectedText);
+  const setDraftText = useComposerStore((s) => s.setDraftText);
 
-  const refresh = () => { void listNotes().then(setNotes); };
+  const refresh = () => {
+    void listNotes().then(setNotes);
+  };
   useEffect(refresh, []);
 
   return (
@@ -81,7 +88,14 @@ function NotesSheet({ onClose }: { onClose: () => void }) {
         title={t('notes.title')}
         onClose={onClose}
         extra={
-          <button className="btn-ghost" onClick={() => { void highlightCurrentSelection().then(ok => { if (ok) refresh(); }); }}>
+          <button
+            className="btn-ghost"
+            onClick={() => {
+              void highlightCurrentSelection().then((ok) => {
+                if (ok) refresh();
+              });
+            }}
+          >
             <Highlighter size={13} /> {t('notes.highlightSelection')}
           </button>
         }
@@ -89,36 +103,40 @@ function NotesSheet({ onClose }: { onClose: () => void }) {
       <div className="sheet-body">
         {notes === null && <div className="sheet-empty">…</div>}
         {notes?.length === 0 && <div className="sheet-empty">{t('notes.empty')}</div>}
-        {[...(notes ?? [])].sort((a, b) => a.createdAt - b.createdAt).map(h => (
-          <div key={h.id} className="note-item">
-            <blockquote className="note-quote">{h.exact}</blockquote>
-            <textarea
-              className="note-text"
-              rows={2}
-              placeholder={t('notes.notePlaceholder')}
-              defaultValue={h.note}
-              onChange={e => void updateNote(h.id, e.target.value)}
-            />
-            <div className="note-actions">
-              <button
-                className="btn-ghost"
-                onClick={() => {
-                  setSelectedText(h.exact);
-                  setDraftText(h.note || '');
-                  onClose();
-                }}
-              >
-                <StickyNote size={12} /> {t('notes.ask')}
-              </button>
-              <button
-                className="btn-ghost"
-                onClick={() => { void deleteNote(h.id).then(refresh); }}
-              >
-                <Trash2 size={12} /> {t('notes.delete')}
-              </button>
+        {[...(notes ?? [])]
+          .sort((a, b) => a.createdAt - b.createdAt)
+          .map((h) => (
+            <div key={h.id} className="note-item">
+              <blockquote className="note-quote">{h.exact}</blockquote>
+              <textarea
+                className="note-text"
+                rows={2}
+                placeholder={t('notes.notePlaceholder')}
+                defaultValue={h.note}
+                onChange={(e) => void updateNote(h.id, e.target.value)}
+              />
+              <div className="note-actions">
+                <button
+                  className="btn-ghost"
+                  onClick={() => {
+                    setSelectedText(h.exact);
+                    setDraftText(h.note || '');
+                    onClose();
+                  }}
+                >
+                  <StickyNote size={12} /> {t('notes.ask')}
+                </button>
+                <button
+                  className="btn-ghost"
+                  onClick={() => {
+                    void deleteNote(h.id).then(refresh);
+                  }}
+                >
+                  <Trash2 size={12} /> {t('notes.delete')}
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
         {notes && notes.length > 0 && (
           <button className="btn-ghost notes-export" onClick={() => exportAllNotes()}>
             <Download size={13} /> {t('notes.exportAll')}

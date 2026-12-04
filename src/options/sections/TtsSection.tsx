@@ -15,13 +15,13 @@ import { TextField } from '../components/TextField';
 import { ToggleRow } from '../components/ToggleRow';
 
 export function TtsSection() {
-  useSettingsStore(s => s.lang);
-  const speechApiKey = useSettingsStore(s => s.speechApiKey);
-  const ttsVoice = useSettingsStore(s => s.ttsVoice);
-  const ttsAutoPlay = useSettingsStore(s => s.ttsAutoPlay);
-  const setText = useSettingsStore(s => s.setText);
-  const blurText = useSettingsStore(s => s.blurText);
-  const setToggle = useSettingsStore(s => s.setToggle);
+  useSettingsStore((s) => s.lang);
+  const speechApiKey = useSettingsStore((s) => s.speechApiKey);
+  const ttsVoice = useSettingsStore((s) => s.ttsVoice);
+  const ttsAutoPlay = useSettingsStore((s) => s.ttsAutoPlay);
+  const setText = useSettingsStore((s) => s.setText);
+  const blurText = useSettingsStore((s) => s.blurText);
+  const setToggle = useSettingsStore((s) => s.setToggle);
 
   const [cacheSize, setCacheSize] = useState<string>('–');
   const [clearing, setClearing] = useState(false);
@@ -56,7 +56,7 @@ export function TtsSection() {
       <TextField
         label={t('settings.tts.apiKey')}
         value={speechApiKey}
-        onChange={v => setText('speechApiKey', v)}
+        onChange={(v) => setText('speechApiKey', v)}
         onBlur={() => blurText('speechApiKey')}
         placeholder={t('settings.tts.apiKey.ph')}
         hint={t('settings.tts.apiKey.hint')}
@@ -66,7 +66,7 @@ export function TtsSection() {
       <TextField
         label={t('settings.tts.voice')}
         value={ttsVoice}
-        onChange={v => setText('ttsVoice', v)}
+        onChange={(v) => setText('ttsVoice', v)}
         onBlur={() => blurText('ttsVoice')}
         placeholder={DEFAULT_TTS_VOICE}
         hint={<span dangerouslySetInnerHTML={{ __html: t('settings.tts.voice.hint') }} />}
@@ -76,7 +76,7 @@ export function TtsSection() {
       <ToggleRow
         label={t('settings.tts.autoPlay')}
         checked={ttsAutoPlay}
-        onChange={v => setToggle('ttsAutoPlay', v)}
+        onChange={(v) => setToggle('ttsAutoPlay', v)}
       />
 
       <div className="form-group">

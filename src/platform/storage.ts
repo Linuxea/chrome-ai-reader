@@ -66,7 +66,7 @@ export function onSyncChange(key: string, cb: (newValue: unknown) => void): () =
 
 /** Generic storage.onChanged listener registration. Returns unsubscribe. */
 export function onStorageChanged(
-  cb: (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => void,
+  cb: (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => void
 ): () => void {
   chrome.storage.onChanged.addListener(cb);
   return () => chrome.storage.onChanged.removeListener(cb);

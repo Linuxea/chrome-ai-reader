@@ -32,11 +32,7 @@ import {
   type TextFieldKey,
 } from './lib/save';
 
-export type ToggleKey =
-  | 'citations'
-  | 'webSearch'
-  | 'ttsAutoPlay'
-  | 'suggestQuestions';
+export type ToggleKey = 'citations' | 'webSearch' | 'ttsAutoPlay' | 'suggestQuestions';
 
 export interface OptionsStatus {
   message: string;
@@ -88,10 +84,9 @@ export interface SettingsStore {
 }
 
 const failToast = (err: unknown): void => {
-  useSettingsStore.getState().pushStatus(
-    `${t('status.saveFailed')}${err instanceof Error ? `：${err.message}` : ''}`,
-    'error',
-  );
+  useSettingsStore
+    .getState()
+    .pushStatus(`${t('status.saveFailed')}${err instanceof Error ? `：${err.message}` : ''}`, 'error');
 };
 
 /** Debounced persist continuation: feedback + the apiKey side effect. */
@@ -151,12 +146,11 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
     const data = (await readStoredSettings(keys)) as Record<string, unknown>;
     // Booleans read their SETTING_DEFAULTS stand-in here (webSearch is on
     // by default; the legacy page leaned on the HTML `checked` attribute).
-    const bool = (k: string, dflt: boolean): boolean =>
-      data[k] === undefined ? dflt : Boolean(data[k]);
+    const bool = (k: string, dflt: boolean): boolean => (data[k] === undefined ? dflt : Boolean(data[k]));
     const text = (k: string): string => (typeof data[k] === 'string' ? (data[k] as string) : '');
     const tools = Array.isArray(data.composerTools)
       ? (data.composerTools as unknown[]).filter((id): id is ComposerToolId =>
-          (COMPOSER_TOOL_IDS as readonly string[]).includes(id as string),
+          (COMPOSER_TOOL_IDS as readonly string[]).includes(id as string)
         )
       : [...COMPOSER_TOOL_IDS];
 
@@ -201,12 +195,12 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
     void writeSettings(write).catch(failToast);
   },
 
-  setProvider: provider => {
+  setProvider: (provider) => {
     set({ provider });
     void writeSettings({ provider }).catch(failToast);
   },
 
-  setComposerTools: ids => {
+  setComposerTools: (ids) => {
     set({ composerTools: ids });
     void writeSettings({ composerTools: ids }).catch(failToast);
   },
@@ -218,7 +212,7 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
     scheduler.schedule(key, value);
   },
 
-  blurText: key => {
+  blurText: (key) => {
     scheduler.flush(key);
   },
 
@@ -226,7 +220,7 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
     scheduler.flushAll();
   },
 
-  setThemeName: name => {
+  setThemeName: (name) => {
     set({ themeName: name });
     applyTheme(get().darkMode, name, null);
     void writeSettings({ themeName: name }).catch(failToast);
@@ -239,7 +233,7 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
     void writeSettings({ darkMode: next }).catch(failToast);
   },
 
-  setLang: lang => {
+  setLang: (lang) => {
     // setLanguage updates the i18n global (its DOM scan is a no-op here);
     // the state field is what makes components re-render with new t()s.
     setLanguage(lang);
@@ -254,8 +248,7 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
       get().pushStatus(t('error.noApiKeySave'), 'error');
       return;
     }
-    const base =
-      apiBase.trim() || (provider === 'anthropic' ? DEFAULT_ANTHROPIC_API_BASE : DEFAULT_API_BASE);
+    const base = apiBase.trim() || (provider === 'anthropic' ? DEFAULT_ANTHROPIC_API_BASE : DEFAULT_API_BASE);
     set({ modelsLoading: true });
     try {
       const resp = (await chrome.runtime.sendMessage({
@@ -271,24 +264,21 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
         get().pushStatus(resp.error || t('error.fetchModelsFailed'), 'error');
       }
     } catch (err) {
-      get().pushStatus(
-        `${t('error.fetchModelsFailed')}：${err instanceof Error ? err.message : String(err)}`,
-        'error',
-      );
+      get().pushStatus(`${t('error.fetchModelsFailed')}：${err instanceof Error ? err.message : String(err)}`, 'error');
     } finally {
       set({ modelsLoading: false });
     }
   },
 
   pushStatus: (message, type) => {
-    set(state => ({ status: { message, type, n: (state.status?.n ?? 0) + 1 } }));
+    set((state) => ({ status: { message, type, n: (state.status?.n ?? 0) + 1 } }));
   },
 
   clearStatus: () => {
     set({ status: null });
   },
 
-  markSaved: key => {
-    set(state => ({ savedTick: { ...state.savedTick, [key]: (state.savedTick[key] ?? 0) + 1 } }));
+  markSaved: (key) => {
+    set((state) => ({ savedTick: { ...state.savedTick, [key]: (state.savedTick[key] ?? 0) + 1 } }));
   },
 }));

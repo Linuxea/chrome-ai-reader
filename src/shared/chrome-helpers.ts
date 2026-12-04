@@ -4,7 +4,11 @@
  */
 export function safePortDisconnect(port: chrome.runtime.Port | null): void {
   if (!port) return;
-  try { port.disconnect(); } catch { /* port may already be disconnected */ }
+  try {
+    port.disconnect();
+  } catch {
+    /* port may already be disconnected */
+  }
 }
 
 /**
@@ -13,5 +17,9 @@ export function safePortDisconnect(port: chrome.runtime.Port | null): void {
  */
 export function safeEndOfStream(ms: MediaSource | null): void {
   if (!ms || ms.readyState !== 'open') return;
-  try { ms.endOfStream(); } catch { /* network error or invalid state */ }
+  try {
+    ms.endOfStream();
+  } catch {
+    /* network error or invalid state */
+  }
 }

@@ -15,7 +15,10 @@ export interface QuizQuestion {
   paragraph?: number;
 }
 
-export interface Flashcard { front: string; back: string }
+export interface Flashcard {
+  front: string;
+  back: string;
+}
 
 export interface Quiz {
   questions: QuizQuestion[];
@@ -56,7 +59,8 @@ export function parseQuestion(item: Record<string, unknown> | null | undefined):
   if (!item) return null;
   const options = Array.isArray(item.options) ? item.options.map(str).filter(Boolean) : [];
   const answer = Number(item.answer);
-  if (!str(item.question) || options.length < 2 || !Number.isInteger(answer) || answer < 0 || answer >= options.length) return null;
+  if (!str(item.question) || options.length < 2 || !Number.isInteger(answer) || answer < 0 || answer >= options.length)
+    return null;
   const paragraph = Number(item.paragraph);
   return {
     question: str(item.question),
@@ -72,8 +76,14 @@ export function parseQuiz(raw: string): Quiz | null {
   const json = extractJsonObject(stripMarkdownFence(raw), 'questions') ?? extractJsonObject(raw);
   if (!json) return null;
   let data: { questions?: unknown; flashcards?: unknown };
-  try { data = JSON.parse(json); } catch {
-    try { data = JSON.parse(repairLLMJson(json)); } catch { return null; }
+  try {
+    data = JSON.parse(json);
+  } catch {
+    try {
+      data = JSON.parse(repairLLMJson(json));
+    } catch {
+      return null;
+    }
   }
   const questions: QuizQuestion[] = [];
   for (const q of Array.isArray(data.questions) ? data.questions : []) {
@@ -118,22 +128,37 @@ export function createQuizStreamParser(): { push(delta: string): QuizQuestion[];
       const open = buf.indexOf('[', key);
       // Keep pos ON the key until the '[' arrives — advancing past it would
       // make the next indexOf miss the (already-seen) key forever.
-      if (open === -1) { pos = key; return out; }
+      if (open === -1) {
+        pos = key;
+        return out;
+      }
       pos = open + 1;
       state = 'array';
     }
     for (; pos < buf.length; pos++) {
       const ch = buf[pos];
-      if (escaped) { escaped = false; continue; }
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
       if (inString) {
         if (ch === '\\') escaped = true;
         else if (ch === '"') inString = false;
         continue;
       }
-      if (ch === '"') { inString = true; continue; }
+      if (ch === '"') {
+        inString = true;
+        continue;
+      }
       if (depth === 0) {
-        if (ch === '{') { depth = 1; elemStart = pos; }
-        else if (ch === ']') { state = 'done'; pos++; break; }
+        if (ch === '{') {
+          depth = 1;
+          elemStart = pos;
+        } else if (ch === ']') {
+          state = 'done';
+          pos++;
+          break;
+        }
         // commas / whitespace between elements are skipped
       } else if (ch === '{') depth++;
       else if (ch === '}') {
@@ -142,7 +167,9 @@ export function createQuizStreamParser(): { push(delta: string): QuizQuestion[];
           try {
             const q = parseQuestion(JSON.parse(repairLLMJson(buf.slice(elemStart, pos + 1))));
             if (q) out.push(q);
-          } catch { /* malformed element — drop */ }
+          } catch {
+            /* malformed element — drop */
+          }
           elemStart = -1;
         }
       }
@@ -151,8 +178,13 @@ export function createQuizStreamParser(): { push(delta: string): QuizQuestion[];
   };
 
   return {
-    push(delta: string): QuizQuestion[] { buf += delta; return scan(); },
-    flush(): Quiz | null { return parseQuiz(buf); },
+    push(delta: string): QuizQuestion[] {
+      buf += delta;
+      return scan();
+    },
+    flush(): Quiz | null {
+      return parseQuiz(buf);
+    },
   };
 }
 
@@ -162,12 +194,19 @@ export function parseVariantQuestion(raw: string): QuizQuestion | null {
   const json = extractJsonObject(stripped, 'question') ?? extractJsonObject(stripped);
   if (!json) return null;
   let data: Record<string, unknown>;
-  try { data = JSON.parse(json) as Record<string, unknown>; } catch {
-    try { data = JSON.parse(repairLLMJson(json)) as Record<string, unknown>; } catch { return null; }
+  try {
+    data = JSON.parse(json) as Record<string, unknown>;
+  } catch {
+    try {
+      data = JSON.parse(repairLLMJson(json)) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
   }
-  const item = data.question && typeof data.question === 'object' && !Array.isArray(data.question)
-    ? data.question as Record<string, unknown>
-    : data;
+  const item =
+    data.question && typeof data.question === 'object' && !Array.isArray(data.question)
+      ? (data.question as Record<string, unknown>)
+      : data;
   return parseQuestion(item);
 }
 

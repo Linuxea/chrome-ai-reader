@@ -43,10 +43,10 @@ const SYNCED_KEYS: readonly SettingKey[] = [
 ];
 
 export default function App() {
-  const lang = useSettingsStore(s => s.lang);
-  const darkMode = useSettingsStore(s => s.darkMode);
-  const loaded = useSettingsStore(s => s.loaded);
-  const toggleDarkMode = useSettingsStore(s => s.toggleDarkMode);
+  const lang = useSettingsStore((s) => s.lang);
+  const darkMode = useSettingsStore((s) => s.darkMode);
+  const loaded = useSettingsStore((s) => s.loaded);
+  const toggleDarkMode = useSettingsStore((s) => s.toggleDarkMode);
 
   useEffect(() => {
     void useSettingsStore.getState().load();
@@ -71,7 +71,7 @@ export default function App() {
   // options tab) land here as state — the theme re-applies and a language
   // change re-renders every t(). Never written back: no loop.
   useEffect(() => {
-    return onSettingsChange(SYNCED_KEYS, changed => {
+    return onSettingsChange(SYNCED_KEYS, (changed) => {
       const patch: Partial<SettingsStore> = {};
       let themeChanged = false;
       for (const [k, v] of Object.entries(changed)) {

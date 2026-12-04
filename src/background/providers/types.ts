@@ -16,12 +16,12 @@ export type ChatDelta =
    */
   | { type: 'search_event'; event: ServerToolEvent }
   | {
-    type: 'finish';
-    reason: FinishReason;
-    usage?: TokenUsage;
-    /** F15: present only when the answer used the web. */
-    web?: WebResult;
-  };
+      type: 'finish';
+      reason: FinishReason;
+      usage?: TokenUsage;
+      /** F15: present only when the answer used the web. */
+      web?: WebResult;
+    };
 
 export interface ChatRequest {
   model: string;
@@ -49,7 +49,10 @@ export interface ChatProvider {
 
 /** An API error with the HTTP status (when there was a response). */
 export class ProviderError extends Error {
-  constructor(message: string, readonly status?: number) {
+  constructor(
+    message: string,
+    readonly status?: number
+  ) {
     super(message);
     this.name = 'ProviderError';
   }

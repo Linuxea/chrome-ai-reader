@@ -10,12 +10,7 @@
  *   - the retired keys the old save button swept on every click are
  *     swept once per options load instead.
  */
-import {
-  removeSettings,
-  writeSettings,
-  type SettingKey,
-  type Settings,
-} from '@/platform/settings';
+import { removeSettings, writeSettings, type SettingKey, type Settings } from '@/platform/settings';
 
 /**
  * Retired with their features (vision / GLM-OCR / fast-model split / the
@@ -93,7 +88,7 @@ export const TEXT_PERSIST_DEBOUNCE_MS = 500;
 
 export function createPersistScheduler(
   persist: (key: TextFieldKey, raw: string) => Promise<unknown>,
-  debounceMs: number = TEXT_PERSIST_DEBOUNCE_MS,
+  debounceMs: number = TEXT_PERSIST_DEBOUNCE_MS
 ): PersistScheduler {
   const timers = new Map<TextFieldKey, ReturnType<typeof setTimeout>>();
   const payloads = new Map<TextFieldKey, string>();
@@ -114,7 +109,7 @@ export function createPersistScheduler(
       if (timer !== undefined) clearTimeout(timer);
       timers.set(
         key,
-        setTimeout(() => run(key), debounceMs),
+        setTimeout(() => run(key), debounceMs)
       );
     },
     flush(key) {

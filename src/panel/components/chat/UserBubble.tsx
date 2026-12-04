@@ -41,12 +41,7 @@ export const UserBubble = memo(function UserBubble({ msg, tabState }: { msg: Cha
         )}
         {editing ? (
           <div className="bubble-edit">
-            <textarea
-              value={draft}
-              onChange={e => setDraft(e.target.value)}
-              rows={3}
-              autoFocus
-            />
+            <textarea value={draft} onChange={(e) => setDraft(e.target.value)} rows={3} autoFocus />
             <div className="bubble-edit-actions">
               <button
                 className="btn-ghost"
@@ -68,8 +63,10 @@ export const UserBubble = memo(function UserBubble({ msg, tabState }: { msg: Cha
             {meta?.quote && <blockquote className="bubble-quote">{meta.quote}</blockquote>}
             {meta?.tabs && meta.tabs.length > 0 && (
               <div className="bubble-tabs">
-                {meta.tabs.map(tab => (
-                  <span key={tab.id} className="bubble-tab-chip" title={tab.url}>{tab.title}</span>
+                {meta.tabs.map((tab) => (
+                  <span key={tab.id} className="bubble-tab-chip" title={tab.url}>
+                    {tab.title}
+                  </span>
                 ))}
               </div>
             )}
@@ -78,7 +75,14 @@ export const UserBubble = memo(function UserBubble({ msg, tabState }: { msg: Cha
         )}
       </div>
       <div className="user-actions">
-        <button className="icon-mini" title={t('action.edit')} onClick={() => { setDraft(meta?.rawText ?? textOf(msg)); setEditing(true); }}>
+        <button
+          className="icon-mini"
+          title={t('action.edit')}
+          onClick={() => {
+            setDraft(meta?.rawText ?? textOf(msg));
+            setEditing(true);
+          }}
+        >
           <Pencil size={13} />
         </button>
         <button className="icon-mini" title={t('action.retry')} onClick={() => void retryMessage(msg)}>
@@ -94,7 +98,9 @@ export const UserBubble = memo(function UserBubble({ msg, tabState }: { msg: Cha
             >
               <ChevronLeft size={13} />
             </button>
-            <span className="branch-pos">{info.index}/{info.total}</span>
+            <span className="branch-pos">
+              {info.index}/{info.total}
+            </span>
             <button
               className="icon-mini"
               disabled={info.index >= info.total}
@@ -112,10 +118,13 @@ export const UserBubble = memo(function UserBubble({ msg, tabState }: { msg: Cha
 
 function imageUris(msg: ChatMessage): string[] {
   if (typeof msg.content === 'string') return [];
-  return msg.content.filter(p => p.type === 'image_url').map(p => (p.type === 'image_url' ? p.image_url.url : ''));
+  return msg.content.filter((p) => p.type === 'image_url').map((p) => (p.type === 'image_url' ? p.image_url.url : ''));
 }
 
 function textOf(msg: ChatMessage): string {
   if (typeof msg.content === 'string') return msg.content;
-  return msg.content.filter(p => p.type === 'text').map(p => (p.type === 'text' ? p.text : '')).join('\n');
+  return msg.content
+    .filter((p) => p.type === 'text')
+    .map((p) => (p.type === 'text' ? p.text : ''))
+    .join('\n');
 }

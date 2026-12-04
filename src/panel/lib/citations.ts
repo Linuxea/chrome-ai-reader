@@ -29,7 +29,9 @@ export async function jumpToParagraph(index: number): Promise<boolean> {
     try {
       const res = await sendToContentScript<{ ok?: boolean }>(tabId, { action: 'highlightParagraph', text });
       if (res?.ok) return true;
-    } catch { /* page can't host the content script */ }
+    } catch {
+      /* page can't host the content script */
+    }
   }
   if (isPdfUrl(pageUrl)) {
     useUIStore.getState().pushToast(t('citation.quote', { text: text.length > 160 ? `${text.slice(0, 160)}…` : text }));

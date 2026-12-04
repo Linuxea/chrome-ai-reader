@@ -67,7 +67,7 @@ export function TextField({
             <button
               type="button"
               className="icon-btn visibility-toggle"
-              onClick={() => setVisible(v => !v)}
+              onClick={() => setVisible((v) => !v)}
               aria-label={visible ? 'hide password' : 'show password'}
               tabIndex={-1}
             >

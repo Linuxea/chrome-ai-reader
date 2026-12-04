@@ -20,7 +20,8 @@ const TRANSLATIONS = {
     'settings.llm.provider.anthropic': 'Anthropic（Claude 原生接口）',
     'settings.llm.citations': '回答附带原文引用（点击 [#N] 跳转到网页对应段落）',
     'settings.llm.webSearch': '联网搜索（默认开启；是否搜索由模型判断）',
-    'settings.llm.webSearch.hint': '搜索由 DeepSeek 在服务端完成，需要 DeepSeek 官方接口的 deepseek-flash 模型。文章足以回答时模型不会搜索；涉及文章之外的信息或最新进展时才联网，并附上来源。',
+    'settings.llm.webSearch.hint':
+      '搜索由 DeepSeek 在服务端完成，需要 DeepSeek 官方接口的 deepseek-flash 模型。文章足以回答时模型不会搜索；涉及文章之外的信息或最新进展时才联网，并附上来源。',
     'settings.llm.apiKey.hint': 'API Key 只保存在本机的扩展存储中（不随 Chrome 同步），只会发送给你配置的 API 地址。',
     'settings.llm.apiBase': 'API 地址（可选）',
     'settings.llm.apiBase.ph': 'https://api.deepseek.com',
@@ -28,24 +29,26 @@ const TRANSLATIONS = {
     'settings.llm.model': '模型名称',
     'settings.llm.model.ph': '点击刷新按钮获取可用模型，或手动输入模型名称',
     'settings.llm.refreshModels': '刷新模型列表',
-    'settings.llm.model.hint': '选择或输入要使用的模型名称。点击刷新按钮从当前 API 地址获取可用模型列表。上传和截图的图片会直接发给模型，请使用支持图片输入的多模态模型。',
+    'settings.llm.model.hint':
+      '选择或输入要使用的模型名称。点击刷新按钮从当前 API 地址获取可用模型列表。上传和截图的图片会直接发给模型，请使用支持图片输入的多模态模型。',
     'settings.llm.systemPrompt': '自定义 System Prompt（可选）',
     'settings.llm.systemPrompt.ph': '例如：请用简洁的中文回答，回答时附带原文引用',
     'settings.llm.systemPrompt.hint': '追加到默认 prompt 之后，用于个性化 AI 的回答风格或行为。留空则使用默认设置。',
 
-
     'settings.tts': 'TTS 语音合成配置',
     'settings.tts.apiKey': 'API Key',
     'settings.tts.apiKey.ph': '火山引擎语音控制台创建的 API Key',
-    'settings.tts.apiKey.hint': '火山引擎语音服务的 API Key，朗读和播客共用。只保存在本机（不随 Chrome 同步），只会发送给火山引擎的语音接口。',
+    'settings.tts.apiKey.hint':
+      '火山引擎语音服务的 API Key，朗读和播客共用。只保存在本机（不随 Chrome 同步），只会发送给火山引擎的语音接口。',
     'settings.podcast': '播客配置',
     'settings.podcast.resourceId': 'Resource ID',
     'settings.podcast.resourceId.ph': 'volc.service_type.10050',
-    'settings.podcast.resourceId.hint': '播客专用 Resource ID，默认 volc.service_type.10050。播客与朗读共用上方的 API Key，不需要本地代理。',
+    'settings.podcast.resourceId.hint':
+      '播客专用 Resource ID，默认 volc.service_type.10050。播客与朗读共用上方的 API Key，不需要本地代理。',
     'settings.tts.voice': '音色',
-    'settings.tts.voice.hint': '填写 3.0 音色 ID（不支持 2.0 / 1.0 音色），留空使用默认音色。更多音色见<a href="https://docs.volcengine.com/docs/doubao-voice/voice-list-3-0-1" target="_blank">3.0 音色列表</a>。',
+    'settings.tts.voice.hint':
+      '填写 3.0 音色 ID（不支持 2.0 / 1.0 音色），留空使用默认音色。更多音色见<a href="https://docs.volcengine.com/docs/doubao-voice/voice-list-3-0-1" target="_blank">3.0 音色列表</a>。',
     'settings.tts.autoPlay': 'AI 回复后自动朗读',
-
 
     'settings.composerTools': '输入框工具',
     'settings.composerTools.hint': '勾选的功能直接显示在输入框；未勾选的收进“+”菜单，随时可用。',
@@ -69,7 +72,8 @@ const TRANSLATIONS = {
     'settings.commands.save': '保存',
     'settings.commands.edit': '编辑',
     'settings.commands.delete': '删除',
-    'settings.commands.tooLargeHint': '这份快捷指令共 {bytes} 字节，超过同步存储单项 {max} 字节的上限，所以还没有同步到你的账号。精简后保存即可。',
+    'settings.commands.tooLargeHint':
+      '这份快捷指令共 {bytes} 字节，超过同步存储单项 {max} 字节的上限，所以还没有同步到你的账号。精简后保存即可。',
 
     'settings.usage': '用量统计',
     'settings.usage.hint': '按模型统计的请求次数和 token 用量（只统计接口返回了用量数据的请求）。',
@@ -177,7 +181,8 @@ const TRANSLATIONS = {
     'error.pdfTooLarge': 'PDF 太大，暂不支持（上限 80 MB）',
     'error.pdfNoText': '这个 PDF 没有文字层（可能是扫描件），暂时无法读取',
     'error.pdfParse': 'PDF 解析失败：{message}',
-    'error.pageUnsupported': '无法读取这个页面：浏览器内置页面（如设置页、扩展商店、新标签页）不支持，请在普通网页上使用',
+    'error.pageUnsupported':
+      '无法读取这个页面：浏览器内置页面（如设置页、扩展商店、新标签页）不支持，请在普通网页上使用',
     'error.noTab': '无法获取当前标签页',
     'error.noModelName': '请先在设置页面配置模型名称',
 
@@ -205,7 +210,8 @@ const TRANSLATIONS = {
     'tts.speed': '播放速度',
     'settings.tts.cache': '语音缓存',
     'settings.tts.cache.clear': '清除语音缓存',
-    'settings.tts.cache.hint': '已合成的语音会按段落缓存：同一消息重播、下载不再重复计费。缓存上限 150MB，超出自动淘汰最久未用的段落。',
+    'settings.tts.cache.hint':
+      '已合成的语音会按段落缓存：同一消息重播、下载不再重复计费。缓存上限 150MB，超出自动淘汰最久未用的段落。',
     'status.ttsCacheCleared': '语音缓存已清除',
 
     'chat.today': '今天',
@@ -379,38 +385,46 @@ const TRANSLATIONS = {
     'settings.llm.provider.anthropic': 'Anthropic (native Claude API)',
     'settings.llm.citations': 'Cite the page in answers (click [#N] to jump to that paragraph)',
     'settings.llm.webSearch': 'Web search (on by default; the model decides whether to search)',
-    'settings.llm.webSearch.hint': 'Searches run on the DeepSeek side and need the deepseek-flash model on the official DeepSeek API. The model does not search when the article already answers; it searches for information beyond the article or for recent developments, and cites its sources.',
-    'settings.llm.apiKey.hint': 'Your API Key is stored only on this device (not synced by Chrome) and is only sent to the API address you configure.',
+    'settings.llm.webSearch.hint':
+      'Searches run on the DeepSeek side and need the deepseek-flash model on the official DeepSeek API. The model does not search when the article already answers; it searches for information beyond the article or for recent developments, and cites its sources.',
+    'settings.llm.apiKey.hint':
+      'Your API Key is stored only on this device (not synced by Chrome) and is only sent to the API address you configure.',
     'settings.llm.apiBase': 'API Base URL (optional)',
     'settings.llm.apiBase.ph': 'https://api.deepseek.com',
-    'settings.llm.apiBase.hint': 'Leave empty to use the default (DeepSeek). Fill in to use other OpenAI-compatible endpoints.',
+    'settings.llm.apiBase.hint':
+      'Leave empty to use the default (DeepSeek). Fill in to use other OpenAI-compatible endpoints.',
     'settings.llm.model': 'Model Name',
     'settings.llm.model.ph': 'Click refresh to fetch available models, or enter manually',
     'settings.llm.refreshModels': 'Refresh Model List',
-    'settings.llm.model.hint': 'Select or enter the model name. Click refresh to fetch available models from the current API base. Uploaded and captured images are sent directly to the model, so use a multimodal model that accepts image input.',
+    'settings.llm.model.hint':
+      'Select or enter the model name. Click refresh to fetch available models from the current API base. Uploaded and captured images are sent directly to the model, so use a multimodal model that accepts image input.',
     'settings.llm.systemPrompt': 'Custom System Prompt (optional)',
     'settings.llm.systemPrompt.ph': 'e.g., Please answer concisely in English with source citations',
-    'settings.llm.systemPrompt.hint': 'Appended after the default prompt for personalizing AI behavior. Leave empty to use defaults.',
-
+    'settings.llm.systemPrompt.hint':
+      'Appended after the default prompt for personalizing AI behavior. Leave empty to use defaults.',
 
     'settings.tts': 'TTS Voice Configuration',
     'settings.tts.apiKey': 'API Key',
     'settings.tts.apiKey.ph': 'API Key from the Volcengine speech console',
-    'settings.tts.apiKey.hint': 'The API Key of the Volcengine speech console, shared by read-aloud and the podcast. It stays on this machine (never synced) and is only sent to Volcengine speech endpoints.',
+    'settings.tts.apiKey.hint':
+      'The API Key of the Volcengine speech console, shared by read-aloud and the podcast. It stays on this machine (never synced) and is only sent to Volcengine speech endpoints.',
     'settings.podcast': 'Podcast Configuration',
     'settings.podcast.resourceId': 'Resource ID',
     'settings.podcast.resourceId.ph': 'volc.service_type.10050',
-    'settings.podcast.resourceId.hint': 'Podcast-only Resource ID, default volc.service_type.10050. The podcast shares the API Key configured above; no local proxy is needed.',
+    'settings.podcast.resourceId.hint':
+      'Podcast-only Resource ID, default volc.service_type.10050. The podcast shares the API Key configured above; no local proxy is needed.',
     'settings.tts.voice': 'Voice',
-    'settings.tts.voice.hint': 'A 3.0 voice ID (2.0 / 1.0 voices are not accepted); leave empty for the default voice. See the <a href="https://docs.volcengine.com/docs/doubao-voice/voice-list-3-0-1" target="_blank">3.0 voice list</a>.',
+    'settings.tts.voice.hint':
+      'A 3.0 voice ID (2.0 / 1.0 voices are not accepted); leave empty for the default voice. See the <a href="https://docs.volcengine.com/docs/doubao-voice/voice-list-3-0-1" target="_blank">3.0 voice list</a>.',
     'settings.tts.autoPlay': 'Auto-play TTS after AI response',
 
-
     'settings.composerTools': 'Input bar tools',
-    'settings.composerTools.hint': 'Checked tools sit directly in the input bar; unchecked ones fold into the “+” menu.',
+    'settings.composerTools.hint':
+      'Checked tools sit directly in the input bar; unchecked ones fold into the “+” menu.',
     'sidebar.moreTools': 'More tools',
     'sidebar.webSearch': 'Web search',
-    'sidebar.webSearch.on': 'Web search is on: the model decides, question by question, whether to search. Click to turn it off',
+    'sidebar.webSearch.on':
+      'Web search is on: the model decides, question by question, whether to search. Click to turn it off',
     'sidebar.webSearch.off': 'Web search is off: answers come from the article only. Click to turn it on',
     'settings.suggest': 'Suggested Follow-ups',
     'settings.suggest.toggle': 'Auto-generate suggested questions after AI response',
@@ -419,7 +433,8 @@ const TRANSLATIONS = {
     'settings.saved': 'Saved ✓',
 
     'settings.commands': 'Quick Commands',
-    'settings.commands.hint': 'Type <code>/</code> in the chat input to quickly invoke commands. Changes take effect immediately.',
+    'settings.commands.hint':
+      'Type <code>/</code> in the chat input to quickly invoke commands. Changes take effect immediately.',
     'settings.commands.empty': 'No quick commands yet. Click the button below to add one.',
     'settings.commands.add': '+ Add Command',
     'settings.commands.name.ph': 'Command name (no spaces or /)',
@@ -428,7 +443,8 @@ const TRANSLATIONS = {
     'settings.commands.save': 'Save',
     'settings.commands.edit': 'Edit',
     'settings.commands.delete': 'Delete',
-    'settings.commands.tooLargeHint': 'These quick commands take {bytes} bytes, over the {max}-byte sync limit per item, so they are not synced to your account. Trim them and save.',
+    'settings.commands.tooLargeHint':
+      'These quick commands take {bytes} bytes, over the {max}-byte sync limit per item, so they are not synced to your account. Trim them and save.',
 
     'settings.usage': 'Usage',
     'settings.usage.hint': 'Requests and tokens per model (only requests whose API reported usage).',
@@ -444,10 +460,12 @@ const TRANSLATIONS = {
     'settings.usage.output': 'Output tokens',
     'settings.usage.total': 'Total',
     'settings.data': 'Data Management',
-    'settings.data.hint': 'Export all settings (LLM config, TTS config, quick commands) as a JSON backup, or import from a backup file.',
+    'settings.data.hint':
+      'Export all settings (LLM config, TTS config, quick commands) as a JSON backup, or import from a backup file.',
     'settings.data.export': 'Export Settings',
     'settings.data.import': 'Import Settings',
-    'settings.data.includeSecrets': 'Include API keys and other secrets in the export (the file is plain text — keep it safe)',
+    'settings.data.includeSecrets':
+      'Include API keys and other secrets in the export (the file is plain text — keep it safe)',
 
     'sidebar.history': 'Chat History',
     'sidebar.back': 'Back',
@@ -511,7 +529,8 @@ const TRANSLATIONS = {
 
     'error.noApiKey': 'Please configure API Key in Settings',
     'error.noApiKeySave': 'Please enter an API Key',
-    'error.apiKeyHint': 'Hint: Standard OpenAI keys start with sk-. If using a third-party API, also fill in the API Base URL',
+    'error.apiKeyHint':
+      'Hint: Standard OpenAI keys start with sk-. If using a third-party API, also fill in the API Base URL',
     'error.apiFailed': 'API request failed',
     'error.noTtsConfig': 'Please add the TTS API Key in Settings',
     'error.ttsFailed': 'TTS request failed',
@@ -532,11 +551,13 @@ const TRANSLATIONS = {
     'error.imageLostAfterReload': 'Image lost after reload',
     'error.extractFailed': 'Failed to extract page content',
     'error.pdfFetch': 'Could not download the PDF ({status})',
-    'error.pdfFileAccess': 'Cannot read a local PDF: turn on "Allow access to file URLs" on the extension\'s details page',
+    'error.pdfFileAccess':
+      'Cannot read a local PDF: turn on "Allow access to file URLs" on the extension\'s details page',
     'error.pdfTooLarge': 'This PDF is too large (limit 80 MB)',
     'error.pdfNoText': 'This PDF has no text layer (probably a scan), so it cannot be read',
     'error.pdfParse': 'Failed to parse the PDF: {message}',
-    'error.pageUnsupported': 'This page cannot be read: browser pages (settings, the Web Store, the new tab page) are not supported — please use it on a regular web page',
+    'error.pageUnsupported':
+      'This page cannot be read: browser pages (settings, the Web Store, the new tab page) are not supported — please use it on a regular web page',
     'error.noTab': 'Cannot access current tab',
     'error.noModelName': 'Please configure a model name in Settings',
 
@@ -552,7 +573,8 @@ const TRANSLATIONS = {
     'status.commandDuplicate': 'Command name already exists',
     'status.commandSaved': 'Command saved',
     'status.commandDeleted': 'Command deleted',
-    'status.commandTooLarge': 'Quick commands take {bytes} bytes, over the {max}-byte sync limit per item, so they were not saved. Trim them and try again.',
+    'status.commandTooLarge':
+      'Quick commands take {bytes} bytes, over the {max}-byte sync limit per item, so they were not saved. Trim them and try again.',
     'status.exported': 'Settings exported',
     'status.invalidFile': 'Invalid settings file format',
     'status.imported': 'Settings imported and saved',
@@ -564,7 +586,8 @@ const TRANSLATIONS = {
     'tts.speed': 'Playback speed',
     'settings.tts.cache': 'Voice cache',
     'settings.tts.cache.clear': 'Clear voice cache',
-    'settings.tts.cache.hint': 'Synthesized audio is cached per segment: replaying or downloading the same message costs nothing. Capped at 150MB; least recently used segments are evicted first.',
+    'settings.tts.cache.hint':
+      'Synthesized audio is cached per segment: replaying or downloading the same message costs nothing. Capped at 150MB; least recently used segments are evicted first.',
     'status.ttsCacheCleared': 'Voice cache cleared',
 
     'chat.today': 'Today',
@@ -597,7 +620,7 @@ const TRANSLATIONS = {
     'quiz.title': '📝 Reading quiz',
     'quiz.generating': 'Writing questions from the article…',
     'quiz.failed': 'Could not create the quiz',
-    'quiz.parseFailed': 'The model\'s answer could not be read as a quiz — please try again',
+    'quiz.parseFailed': "The model's answer could not be read as a quiz — please try again",
     'quiz.score': 'Score: {correct} / {total}',
     'quiz.progress': 'Question {current} of {total}',
     'quiz.generatingMore': 'More questions on the way…',
@@ -635,7 +658,8 @@ const TRANSLATIONS = {
     'notes.highlightSelection': 'Highlight the selection and save it to notes',
     'notes.exportAll': 'Export all notes',
     'notes.exportHeading': 'My reading notes',
-    'notes.empty': 'No highlights on this page yet. Select text on the page, then click 🖍 on the quote bar or right-click → Highlight.',
+    'notes.empty':
+      'No highlights on this page yet. Select text on the page, then click 🖍 on the quote bar or right-click → Highlight.',
     'notes.notePlaceholder': 'Add a note…',
     'notes.ask': 'Ask about this',
     'notes.delete': 'Delete',
@@ -715,7 +739,7 @@ const TRANSLATIONS = {
     'annotation.flaw': 'Flaw',
     'annotation.followUp': 'Follow up in chat',
     'annotation.close': 'Close',
-  }
+  },
 };
 
 let currentLang = 'zh';
@@ -731,7 +755,7 @@ export function t(key, params) {
 }
 
 export function applyTranslations() {
-  document.querySelectorAll('[data-i18n]').forEach(el => {
+  document.querySelectorAll('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
     if (el.tagName === 'OPTION') {
       el.textContent = t(key);
@@ -739,14 +763,14 @@ export function applyTranslations() {
       el.textContent = t(key);
     }
   });
-  document.querySelectorAll('[data-i18n-html]').forEach(el => {
+  document.querySelectorAll('[data-i18n-html]').forEach((el) => {
     const key = el.getAttribute('data-i18n-html');
     el.innerHTML = t(key);
   });
-  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+  document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => {
     el.placeholder = t(el.getAttribute('data-i18n-placeholder'));
   });
-  document.querySelectorAll('[data-i18n-title]').forEach(el => {
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
     el.title = t(el.getAttribute('data-i18n-title'));
   });
 }

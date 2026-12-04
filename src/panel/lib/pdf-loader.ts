@@ -9,15 +9,14 @@ import type * as PdfJs from 'pdfjs-dist';
 let _pdfjs: Promise<typeof PdfJs> | null = null;
 
 export function loadPdfjs(): Promise<typeof PdfJs> {
-  _pdfjs ??= Promise.all([
-    import('pdfjs-dist'),
-    import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
-  ]).then(([pdfjs, worker]) => {
-    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
-    return pdfjs;
-  }).catch((e: unknown) => {
-    _pdfjs = null; // allow a retry
-    throw e;
-  });
+  _pdfjs ??= Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')])
+    .then(([pdfjs, worker]) => {
+      pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
+      return pdfjs;
+    })
+    .catch((e: unknown) => {
+      _pdfjs = null; // allow a retry
+      throw e;
+    });
   return _pdfjs;
 }

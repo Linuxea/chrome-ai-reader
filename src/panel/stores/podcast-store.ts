@@ -37,12 +37,7 @@ export interface NlpRound {
   speakerLabel: string;
 }
 
-export type PodcastStatus =
-  | 'generating_script'
-  | 'generating_audio'
-  | 'playing'
-  | 'done'
-  | 'error';
+export type PodcastStatus = 'generating_script' | 'generating_audio' | 'playing' | 'done' | 'error';
 
 export interface NowPlaying {
   /** Tab that originated the podcast. The full card renders only on this
@@ -127,25 +122,24 @@ const PLAYBACK_IDLE = {
   hasAudio: false,
 };
 
-export const usePodcastStore = create<PodcastStoreState>()(set => ({
+export const usePodcastStore = create<PodcastStoreState>()((set) => ({
   nowPlaying: null,
   ...PLAYBACK_IDLE,
   rate: 1,
 
-  setNowPlaying: np => set({ nowPlaying: np }),
+  setNowPlaying: (np) => set({ nowPlaying: np }),
 
-  updateNowPlaying: patch =>
-    set(s => (s.nowPlaying ? { nowPlaying: { ...s.nowPlaying, ...patch } } : s)),
+  updateNowPlaying: (patch) => set((s) => (s.nowPlaying ? { nowPlaying: { ...s.nowPlaying, ...patch } } : s)),
 
   clearNowPlaying: () => set({ nowPlaying: null }),
 
-  setPlayback: p => set(p),
+  setPlayback: (p) => set(p),
 
-  setRoundTimings: timings => set({ roundTimings: timings }),
+  setRoundTimings: (timings) => set({ roundTimings: timings }),
 
-  setHasAudio: v => set({ hasAudio: v }),
+  setHasAudio: (v) => set({ hasAudio: v }),
 
-  setRate: rate => set({ rate }),
+  setRate: (rate) => set({ rate }),
 
   resetPlayback: () => set({ ...PLAYBACK_IDLE }),
 }));
@@ -182,5 +176,5 @@ export function subscribePodcastStop(cb: PodcastStopListener): () => void {
 
 /** Emitted by the TTS side when it claims the single audio resource. */
 export function stopPodcastForTTS(): void {
-  _stopListeners.forEach(cb => cb());
+  _stopListeners.forEach((cb) => cb());
 }

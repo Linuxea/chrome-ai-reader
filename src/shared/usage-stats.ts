@@ -9,7 +9,11 @@ export const USAGE_KEY = 'usageStats';
 /** Days of history kept. */
 export const USAGE_RETENTION_DAYS = 90;
 
-export interface UsageEntry { requests: number; inputTokens: number; outputTokens: number }
+export interface UsageEntry {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+}
 /** day (YYYY-MM-DD, local time) → model → totals */
 export type UsageStats = Record<string, Record<string, UsageEntry>>;
 
@@ -32,7 +36,12 @@ export function addUsage(stats: UsageStats, day: string, model: string, usage: T
   return next;
 }
 
-export interface UsageRow { model: string; requests: number; inputTokens: number; outputTokens: number }
+export interface UsageRow {
+  model: string;
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+}
 
 /** Per-model totals over the last `days` days (including today), largest first. */
 export function summarizeUsage(stats: UsageStats, days: number, today = new Date()): UsageRow[] {
@@ -50,5 +59,5 @@ export function summarizeUsage(stats: UsageStats, days: number, today = new Date
       totals.set(model, row);
     }
   }
-  return [...totals.values()].sort((a, b) => (b.inputTokens + b.outputTokens) - (a.inputTokens + a.outputTokens));
+  return [...totals.values()].sort((a, b) => b.inputTokens + b.outputTokens - (a.inputTokens + a.outputTokens));
 }

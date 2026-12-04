@@ -32,19 +32,21 @@ export async function setSessionHeaderRule(rule: SessionHeaderRule): Promise<voi
   }
   await chrome.declarativeNetRequest.updateSessionRules({
     removeRuleIds: [rule.id],
-    addRules: [{
-      id: rule.id,
-      priority: 1,
-      action: {
-        type: 'modifyHeaders',
-        requestHeaders: Object.entries(rule.headers).map(([header, value]) => ({ header, operation: 'set', value })),
-      },
-      condition: {
-        urlFilter: rule.urlFilter,
-        resourceTypes: rule.resourceTypes,
-        ...(rule.tabIds ? { tabIds: rule.tabIds } : {}),
-      },
-    } as unknown as chrome.declarativeNetRequest.Rule],
+    addRules: [
+      {
+        id: rule.id,
+        priority: 1,
+        action: {
+          type: 'modifyHeaders',
+          requestHeaders: Object.entries(rule.headers).map(([header, value]) => ({ header, operation: 'set', value })),
+        },
+        condition: {
+          urlFilter: rule.urlFilter,
+          resourceTypes: rule.resourceTypes,
+          ...(rule.tabIds ? { tabIds: rule.tabIds } : {}),
+        },
+      } as unknown as chrome.declarativeNetRequest.Rule,
+    ],
   });
 }
 

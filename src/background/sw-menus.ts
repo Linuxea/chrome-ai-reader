@@ -61,7 +61,8 @@ export async function setupContextMenus(): Promise<void> {
   await new Promise<void>((resolve) => chrome.contextMenus.removeAll(() => resolve()));
   const selection: MenuId[] = ['explain', 'translate', 'ask', 'highlight'];
   const page: MenuId[] = ['summarize', 'immersive'];
-  for (const id of selection) chrome.contextMenus.create({ id: PREFIX + id, title: labels[id], contexts: ['selection'] });
+  for (const id of selection)
+    chrome.contextMenus.create({ id: PREFIX + id, title: labels[id], contexts: ['selection'] });
   for (const id of page) chrome.contextMenus.create({ id: PREFIX + id, title: labels[id], contexts: ['page'] });
 }
 
@@ -69,7 +70,9 @@ export async function setupContextMenus(): Promise<void> {
 export async function queuePanelAction(kind: PanelActionKind, tabId: number, text: string): Promise<PanelAction> {
   const action: PanelAction = { id: genId(), kind, tabId, text, createdAt: Date.now() };
   await chrome.storage.session.set({ [PENDING_ACTION_KEY]: action });
-  chrome.runtime.sendMessage({ action: 'panelAction', panelAction: action }).catch(() => { /* panel not open yet */ });
+  chrome.runtime.sendMessage({ action: 'panelAction', panelAction: action }).catch(() => {
+    /* panel not open yet */
+  });
   return action;
 }
 
@@ -80,8 +83,14 @@ export function onMenuClicked(info: chrome.contextMenus.OnClickData, tab?: chrom
   const tabId = tab.id;
 
   // Page-only actions: no panel needed.
-  if (kind === 'highlight') { chrome.tabs.sendMessage(tabId, { action: 'highlightSelection', note: '' }).catch(() => {}); return; }
-  if (kind === 'immersive') { chrome.tabs.sendMessage(tabId, { action: 'immersiveToggle' }).catch(() => {}); return; }
+  if (kind === 'highlight') {
+    chrome.tabs.sendMessage(tabId, { action: 'highlightSelection', note: '' }).catch(() => {});
+    return;
+  }
+  if (kind === 'immersive') {
+    chrome.tabs.sendMessage(tabId, { action: 'immersiveToggle' }).catch(() => {});
+    return;
+  }
 
   // Must be first: sidePanel.open only works inside the user gesture.
   chrome.sidePanel.open({ tabId }).catch(() => {});
@@ -92,7 +101,8 @@ export function onCommand(command: string, tab?: chrome.tabs.Tab): void {
   if (command !== 'ask-selection' || tab?.id == null) return;
   const tabId = tab.id;
   chrome.sidePanel.open({ tabId }).catch(() => {});
-  chrome.tabs.sendMessage(tabId, { action: 'getSelection' })
+  chrome.tabs
+    .sendMessage(tabId, { action: 'getSelection' })
     .then((res: { text?: string } | undefined) => queuePanelAction('ask', tabId, res?.text ?? ''))
     .catch(() => queuePanelAction('ask', tabId, ''));
 }

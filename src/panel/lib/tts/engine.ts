@@ -74,7 +74,10 @@ interface Segment {
 const RETRY_DELAY_MS = 300;
 
 export class TTSSynthEngine {
-  private readonly opts: Required<Pick<TTSEngineOptions, 'maxInflight' | 'lookaheadMs' | 'getBufferedAheadMs' | 'mode'>> & TTSEngineOptions;
+  private readonly opts: Required<
+    Pick<TTSEngineOptions, 'maxInflight' | 'lookaheadMs' | 'getBufferedAheadMs' | 'mode'>
+  > &
+    TTSEngineOptions;
   private segs: Segment[] = [];
   private inflight = 0;
   private nextDeliver = 0;
@@ -173,7 +176,7 @@ export class TTSSynthEngine {
     let byteLen = 0;
     await synthesizeBatch(config, s.text, {
       mode: this.opts.mode,
-      onChunk: bytes => {
+      onChunk: (bytes) => {
         if (abort.signal.aborted) return; // stopped or retried meanwhile
         chunks.push(bytes);
         byteLen += bytes.byteLength;

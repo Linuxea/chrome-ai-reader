@@ -12,12 +12,7 @@
  *   - styles:          ANNOTATION_CSS, injectAnnotationCSS
  */
 
-export {
-  MIN_CHUNK_LENGTH,
-  collectChunks,
-  buildFullArticle,
-  type CollectedChunk,
-} from './annotation/chunk-collector';
+export { MIN_CHUNK_LENGTH, collectChunks, buildFullArticle, type CollectedChunk } from './annotation/chunk-collector';
 
 export { findAndWrap, MARK_CLASS } from './annotation/quote-wrapper';
 
@@ -25,10 +20,6 @@ export { getBubbleHost, createIconFor, type IconHandle } from './annotation/bubb
 
 export { initAnnotationLang } from './annotation-meta';
 
-export {
-  handleStartAnnotation,
-  handleClearAnnotation,
-  resetAnnotationState,
-} from './annotation/orchestrator';
+export { handleStartAnnotation, handleClearAnnotation, resetAnnotationState } from './annotation/orchestrator';
 
 export { ANNOTATION_CSS, injectAnnotationCSS } from './annotation/styles';

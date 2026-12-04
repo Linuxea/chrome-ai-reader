@@ -15,8 +15,8 @@ import { t } from '@/shared/i18n.js';
  * detaches the conversation into a fullscreen tab (live-synced back).
  */
 export function Header() {
-  const sheet = useUIStore(s => s.sheet);
-  const openSheet = useUIStore(s => s.openSheet);
+  const sheet = useUIStore((s) => s.sheet);
+  const openSheet = useUIStore((s) => s.openSheet);
 
   const newChat = () => startNewChat();
 
@@ -32,10 +32,18 @@ export function Header() {
         <button className="icon-btn" title={t('fs.open')} onClick={() => void openFullscreenChat()}>
           <Maximize2 size={16} />
         </button>
-        <button className={`icon-btn${sheet === 'history' ? ' active' : ''}`} title={t('sidebar.history')} onClick={() => openSheet('history')}>
+        <button
+          className={`icon-btn${sheet === 'history' ? ' active' : ''}`}
+          title={t('sidebar.history')}
+          onClick={() => openSheet('history')}
+        >
           <History size={16} />
         </button>
-        <button className={`icon-btn${sheet === 'notes' ? ' active' : ''}`} title={t('notes.title')} onClick={() => openSheet('notes')}>
+        <button
+          className={`icon-btn${sheet === 'notes' ? ' active' : ''}`}
+          title={t('notes.title')}
+          onClick={() => openSheet('notes')}
+        >
           <StickyNote size={16} />
         </button>
         <button className="icon-btn" title={t('sidebar.newChat')} onClick={newChat}>
@@ -45,7 +53,11 @@ export function Header() {
           <Moon size={16} className="theme-icon-moon" />
           <Sun size={16} className="theme-icon-sun" />
         </button>
-        <button className="icon-btn" title={t('sidebar.settings')} onClick={() => void chrome.runtime.openOptionsPage()}>
+        <button
+          className="icon-btn"
+          title={t('sidebar.settings')}
+          onClick={() => void chrome.runtime.openOptionsPage()}
+        >
           <SettingsIcon size={16} />
         </button>
       </div>
@@ -96,10 +108,10 @@ export function ConversationTitle() {
           autoFocus
           maxLength={60}
           aria-label={t('chat.rename')}
-          onChange={e => setDraft(e.target.value)}
-          onFocus={e => e.target.select()}
+          onChange={(e) => setDraft(e.target.value)}
+          onFocus={(e) => e.target.select()}
           onBlur={commit}
-          onKeyDown={e => {
+          onKeyDown={(e) => {
             if (e.nativeEvent.isComposing || e.keyCode === 229) return;
             if (e.key === 'Enter') commit();
             else if (e.key === 'Escape') setEditing(false);

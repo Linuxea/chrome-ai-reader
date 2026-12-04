@@ -33,7 +33,11 @@ export function resetAnnotationState(): void {
 
 /** Report an event back to the side panel via runtime messaging. */
 function reportToPanel(msg: { action: string; [k: string]: unknown }): void {
-  try { chrome.runtime.sendMessage(msg); } catch { /* context invalidated */ }
+  try {
+    chrome.runtime.sendMessage(msg);
+  } catch {
+    /* context invalidated */
+  }
 }
 
 /** Max number of chunks annotated concurrently. Caps API load + DOM churn. */
@@ -67,7 +71,8 @@ export async function handleStartAnnotation(): Promise<void> {
   if (!active()) return;
   if (cached) {
     let count = 0;
-    for (const r of cached.results) if (chunks[r.chunkIndex]) count += renderAnnotations(chunks[r.chunkIndex], r.annotations);
+    for (const r of cached.results)
+      if (chunks[r.chunkIndex]) count += renderAnnotations(chunks[r.chunkIndex], r.annotations);
     reportToPanel({ action: 'annotationProgress', done: chunks.length, total: chunks.length });
     reportToPanel({ action: 'annotationDone', count, failed: 0, cached: true });
     _running = false;
@@ -133,7 +138,7 @@ function renderAnnotations(chunk: CollectedChunk, annotations: Annotation[]): nu
     // Anchor the icon to the highlighted phrase when possible; otherwise fall
     // back to the paragraph so the annotation is still reachable (spec §6.1).
     createIconFor(mark ?? chunk.node, ann, (a) =>
-      reportToPanel({ action: 'annotationFollowUp', quote: a.quote, comment: a.comment }),
+      reportToPanel({ action: 'annotationFollowUp', quote: a.quote, comment: a.comment })
     );
   }
   return annotations.length;
@@ -141,7 +146,9 @@ function renderAnnotations(chunk: CollectedChunk, annotations: Annotation[]): nu
 
 async function loadCache(key: string): Promise<AnnotationCacheEntry | undefined> {
   try {
-    const res = await chrome.runtime.sendMessage({ action: 'annotations:get', key }) as { success?: boolean; entry?: AnnotationCacheEntry } | undefined;
+    const res = (await chrome.runtime.sendMessage({ action: 'annotations:get', key })) as
+      | { success?: boolean; entry?: AnnotationCacheEntry }
+      | undefined;
     return res?.success ? res.entry : undefined;
   } catch {
     return undefined;
@@ -149,7 +156,11 @@ async function loadCache(key: string): Promise<AnnotationCacheEntry | undefined>
 }
 
 async function saveCache(entry: AnnotationCacheEntry): Promise<void> {
-  try { await chrome.runtime.sendMessage({ action: 'annotations:save', ...entry }); } catch { /* best effort */ }
+  try {
+    await chrome.runtime.sendMessage({ action: 'annotations:save', ...entry });
+  } catch {
+    /* best effort */
+  }
 }
 
 /**
@@ -175,7 +186,13 @@ function requestChunk(fullArticle: string, chunkIndex: number, chunkText: string
       _inFlight.delete(cancel);
       port.onMessage.removeListener(onMessage);
       port.onDisconnect.removeListener(onDisconnect);
-      if (disconnect) { try { port.disconnect(); } catch { /* already gone */ } }
+      if (disconnect) {
+        try {
+          port.disconnect();
+        } catch {
+          /* already gone */
+        }
+      }
       resolve(result);
     };
     const cancel = (): void => settle({ status: 'error', error: 'cancelled' }, true);

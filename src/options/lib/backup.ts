@@ -15,12 +15,7 @@
  *     their own field, replaced wholesale, and an explicit empty array
  *     clears them.
  */
-import {
-  COMPOSER_TOOL_IDS,
-  isSecret,
-  type ComposerToolId,
-  type QuickCommand,
-} from '@/platform/settings';
+import { COMPOSER_TOOL_IDS, isSecret, type ComposerToolId, type QuickCommand } from '@/platform/settings';
 
 export type { QuickCommand };
 
@@ -43,12 +38,7 @@ export const BACKUP_FIELDS: readonly string[] = [
   'composerTools',
 ];
 
-const CHECKBOX_FIELDS: readonly string[] = [
-  'suggestQuestions',
-  'ttsAutoPlay',
-  'citations',
-  'webSearch',
-];
+const CHECKBOX_FIELDS: readonly string[] = ['suggestQuestions', 'ttsAutoPlay', 'citations', 'webSearch'];
 
 /** Checkbox defaults for keys a backup lacks (legacy defaultChecked). */
 export const CHECKBOX_DEFAULTS: Record<string, boolean> = {
@@ -62,7 +52,7 @@ export const CHECKBOX_DEFAULTS: Record<string, boolean> = {
 export function buildExportData(
   stored: Record<string, unknown>,
   commands: QuickCommand[] | undefined,
-  includeSecrets: boolean,
+  includeSecrets: boolean
 ): Record<string, unknown> {
   const exportData: Record<string, unknown> = { version: 1 };
   for (const key of BACKUP_FIELDS) {
@@ -118,7 +108,7 @@ export function planImport(data: Record<string, unknown>): ImportPlan {
   let composerTools: ComposerToolId[] | null = null;
   if (Array.isArray(data.composerTools)) {
     composerTools = (data.composerTools as unknown[]).filter((id): id is ComposerToolId =>
-      (COMPOSER_TOOL_IDS as readonly string[]).includes(id as string),
+      (COMPOSER_TOOL_IDS as readonly string[]).includes(id as string)
     );
     values.composerTools = composerTools;
   }
@@ -136,13 +126,12 @@ export function planImport(data: Record<string, unknown>): ImportPlan {
 /** The store-side patch after an import: imported values + defaults for removed keys. */
 export function importedFormState(plan: ImportPlan): Record<string, unknown> {
   const state: Record<string, unknown> = {};
-  const textKeys = BACKUP_FIELDS.filter(k => !CHECKBOX_FIELDS.includes(k) && k !== 'composerTools');
+  const textKeys = BACKUP_FIELDS.filter((k) => !CHECKBOX_FIELDS.includes(k) && k !== 'composerTools');
   for (const key of textKeys) {
     state[key] = plan.values[key] !== undefined ? plan.values[key] : '';
   }
   for (const key of CHECKBOX_FIELDS) {
-    state[key] =
-      plan.values[key] !== undefined ? plan.values[key] : CHECKBOX_DEFAULTS[key] ?? false;
+    state[key] = plan.values[key] !== undefined ? plan.values[key] : (CHECKBOX_DEFAULTS[key] ?? false);
   }
   if (plan.composerTools) state.composerTools = plan.composerTools;
   return state;

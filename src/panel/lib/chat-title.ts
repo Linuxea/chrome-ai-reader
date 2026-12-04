@@ -33,7 +33,10 @@ const ANSWER_CHARS = 400;
 /** Fold message content to plain text (multimodal parts: text blocks only). */
 function contentAsText(content: ChatMessage['content']): string {
   if (typeof content === 'string') return content;
-  return content.filter(p => p.type === 'text').map(p => (p.type === 'text' ? p.text : '')).join('\n');
+  return content
+    .filter((p) => p.type === 'text')
+    .map((p) => (p.type === 'text' ? p.text : ''))
+    .join('\n');
 }
 
 function truncate(s: string, max: number): string {
@@ -77,8 +80,8 @@ export function ensureChatTitle(tabId: number): void {
   const ts = core.getStateForTab(tabId);
   if (!ts) return;
   if (ts.chatTitle?.trim()) return;
-  const firstUser = ts.conversationHistory.find(m => m.role === 'user');
-  const firstAssistant = ts.conversationHistory.find(m => m.role === 'assistant');
+  const firstUser = ts.conversationHistory.find((m) => m.role === 'user');
+  const firstAssistant = ts.conversationHistory.find((m) => m.role === 'assistant');
   if (!firstUser || !firstAssistant) return;
 
   // Staleness guard — see the module doc.
@@ -92,7 +95,7 @@ export function ensureChatTitle(tabId: number): void {
     truncate(firstUser.meta?.displayText || contentAsText(firstUser.content), QUESTION_CHARS),
     '',
     getPrompt('title.answerLabel', lang),
-    truncate(contentAsText(firstAssistant.content), ANSWER_CHARS),
+    truncate(contentAsText(firstAssistant.content), ANSWER_CHARS)
   );
 
   const port = openAIChatPort();
@@ -101,7 +104,11 @@ export function ensureChatTitle(tabId: number): void {
   const close = (): void => {
     if (closed) return;
     closed = true;
-    try { port.disconnect(); } catch { /* already disconnected */ }
+    try {
+      port.disconnect();
+    } catch {
+      /* already disconnected */
+    }
   };
 
   port.onMessage.addListener((msg: StreamMessage) => {
@@ -137,7 +144,7 @@ function applyGeneratedTitle(tabId: number, guardId: string | null, title: strin
   if (!title) return;
   const ts = core.getStateForTab(tabId);
   if (!ts) return;
-  if (guardId != null && !ts.conversationHistory.some(m => m.id === guardId)) return;
+  if (guardId != null && !ts.conversationHistory.some((m) => m.id === guardId)) return;
   // A rename (or a second generation's answer) landed meanwhile — it wins.
   if (ts.chatTitle?.trim()) return;
   core.setChatTitleForTab(tabId, title);

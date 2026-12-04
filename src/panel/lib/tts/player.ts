@@ -38,7 +38,7 @@ let _segs: SegEntry[] = [];
 let _nextSched = 0;
 /** Buffer-time end of everything scheduled so far. */
 let _schedEndBuf = 0;
-let _liveSources = new Set<AudioBufferSourceNode>();
+const _liveSources = new Set<AudioBufferSourceNode>();
 let _drainedAll = false;
 /** Segments whose decodeAudioData is still pending (not yet in _segs). */
 let _decoding = 0;
@@ -85,12 +85,14 @@ const _stateListeners = new Set<StateListener>();
 /** Subscribe to playback lifecycle changes (drives the global indicator). */
 export function subscribeTTSState(cb: StateListener): () => void {
   _stateListeners.add(cb);
-  return () => { _stateListeners.delete(cb); };
+  return () => {
+    _stateListeners.delete(cb);
+  };
 }
 
 function notifyTTSState(): void {
   const snapshot: TTSPlaybackState = { playing: ttsPlaying, audioStarted: _audioStarted };
-  _stateListeners.forEach(cb => cb(snapshot));
+  _stateListeners.forEach((cb) => cb(snapshot));
 }
 
 // --- Playback progress (indicator m:ss / m:ss) --------------------------------
@@ -107,13 +109,15 @@ const _progressListeners = new Set<ProgressListener>();
 
 export function subscribeTTSProgress(cb: ProgressListener): () => void {
   _progressListeners.add(cb);
-  return () => { _progressListeners.delete(cb); };
+  return () => {
+    _progressListeners.delete(cb);
+  };
 }
 
 function notifyProgress(): void {
   if (_progressListeners.size === 0) return;
   const p = currentProgress();
-  if (p) _progressListeners.forEach(cb => cb(p));
+  if (p) _progressListeners.forEach((cb) => cb(p));
 }
 
 export function currentProgress(): TTSProgress | null {
@@ -128,7 +132,9 @@ function currentBufPos(): number {
   return Math.min(Math.max(pos, 0), _schedEndBuf);
 }
 
-export function isTTSAudioStarted(): boolean { return _audioStarted; }
+export function isTTSAudioStarted(): boolean {
+  return _audioStarted;
+}
 
 function updateBtnState(removeCls: string[], addCls: string[]): void {
   if (!_playBtn) return;
@@ -145,7 +151,9 @@ export function detachTTSAnchor(): void {
   _playBtn = null;
 }
 
-export function getTTSButton(): Element | null { return _playBtn; }
+export function getTTSButton(): Element | null {
+  return _playBtn;
+}
 
 /**
  * Attach the button of the message being read (autoplay starts before the
@@ -178,8 +186,12 @@ export function setTTSAutoPlay(val: boolean): void {
   ttsAutoPlayEnabled = val;
 }
 
-export function isTTSAutoPlay(): boolean { return ttsAutoPlayEnabled; }
-export function isTTSPlaying(): boolean { return ttsPlaying; }
+export function isTTSAutoPlay(): boolean {
+  return ttsAutoPlayEnabled;
+}
+export function isTTSPlaying(): boolean {
+  return ttsPlaying;
+}
 
 /** Apply now (if playing — rescheduling the unplayed audio) and to every future playback. */
 export function setTTSPlaybackRate(rate: number): void {
@@ -190,7 +202,11 @@ export function setTTSPlaybackRate(rate: number): void {
   const pos = currentBufPos();
   for (const src of _liveSources) {
     src.onended = null; // rate change, not playback end
-    try { src.stop(); } catch { /* already stopped */ }
+    try {
+      src.stop();
+    } catch {
+      /* already stopped */
+    }
   }
   _liveSources.clear();
   _anchor = { ctxTime: _ctx.currentTime + 0.03, bufTime: pos, rate };
@@ -203,7 +219,9 @@ export function setTTSPlaybackRate(rate: number): void {
   }
 }
 
-export function getTTSPlaybackRate(): number { return _rate; }
+export function getTTSPlaybackRate(): number {
+  return _rate;
+}
 
 export function stopTTSPlayback(): void {
   const wasPlaying = ttsPlaying;
@@ -214,14 +232,25 @@ export function stopTTSPlayback(): void {
   _originTabId = null;
   _originMsgId = null;
 
-  if (_tick) { clearInterval(_tick); _tick = null; }
+  if (_tick) {
+    clearInterval(_tick);
+    _tick = null;
+  }
   for (const src of _liveSources) {
     src.onended = null;
-    try { src.stop(); } catch { /* already stopped */ }
+    try {
+      src.stop();
+    } catch {
+      /* already stopped */
+    }
   }
   _liveSources.clear();
   if (_ctx) {
-    try { void _ctx.close(); } catch { /* already closed */ }
+    try {
+      void _ctx.close();
+    } catch {
+      /* already closed */
+    }
     _ctx = null;
   }
   _anchor = null;
@@ -268,7 +297,8 @@ function pumpSchedule(updateBtnState: (removeCls: string[], addCls: string[]) =>
   if (!ttsPlaying || !_ctx) return;
   while (_nextSched < _segs.length) {
     const seg = _segs[_nextSched];
-    if (seg.dead) { // skipped decode failure: no audio, but the queue advances
+    if (seg.dead) {
+      // skipped decode failure: no audio, but the queue advances
       seg.scheduled = true;
       _nextSched++;
       continue;
@@ -332,7 +362,9 @@ export function initTTSPlayback(btn: Element | null = null, origin?: Partial<TTS
       const ahead = _schedEndBuf - currentBufPos();
       return ahead > 0 ? ahead * 1000 : null;
     },
-    onSegmentAudio: (bytes) => { void receiveSegment(bytes); },
+    onSegmentAudio: (bytes) => {
+      void receiveSegment(bytes);
+    },
     onDrained: () => {
       _drainedAll = true;
       maybeFinished(); // covers the zero-segment case (nothing to play) too

@@ -15,7 +15,10 @@ import { hashText } from '../shared/highlights';
 import { getPrompt, type Lang } from '../shared/prompts';
 import { stripMarkdownFence, extractJsonObject, repairLLMJson } from '../shared/json-repair';
 
-interface CachedTranslation { key: string; text: string }
+interface CachedTranslation {
+  key: string;
+  text: string;
+}
 
 const cacheKey = (lang: Lang, text: string): string => `${lang}|${hashText(text)}`;
 
@@ -25,8 +28,14 @@ export function parseTranslations(raw: string, expected: number): string[] {
   const json = extractJsonObject(stripMarkdownFence(raw), 'translations') ?? extractJsonObject(raw);
   if (!json) return out;
   let parsed: { translations?: unknown };
-  try { parsed = JSON.parse(json); } catch {
-    try { parsed = JSON.parse(repairLLMJson(json)); } catch { return out; }
+  try {
+    parsed = JSON.parse(json);
+  } catch {
+    try {
+      parsed = JSON.parse(repairLLMJson(json));
+    } catch {
+      return out;
+    }
   }
   const list = Array.isArray(parsed.translations) ? parsed.translations : [];
   for (let i = 0; i < expected; i++) out[i] = typeof list[i] === 'string' ? (list[i] as string).trim() : '';
@@ -50,15 +59,20 @@ export async function translateBatch(texts: string[], lang: Lang, signal?: Abort
     signal,
   });
   const translated = parseTranslations(text, missing.length);
-  await Promise.all(missing.map(async (i, k) => {
-    result[i] = translated[k];
-    if (translated[k]) await dbPut('translations', { key: keys[i], text: translated[k] }).catch(() => {});
-  }));
+  await Promise.all(
+    missing.map(async (i, k) => {
+      result[i] = translated[k];
+      if (translated[k]) await dbPut('translations', { key: keys[i], text: translated[k] }).catch(() => {});
+    })
+  );
   return result;
 }
 
 /** Port handler: {type:'translate', id, texts} → {type:'translated', id, translations} | {type:'error', id, …}. */
-export async function handleTranslate(msg: { id?: number; texts?: string[] }, port: chrome.runtime.Port): Promise<void> {
+export async function handleTranslate(
+  msg: { id?: number; texts?: string[] },
+  port: chrome.runtime.Port
+): Promise<void> {
   const controller = new AbortController();
   const onGone = () => controller.abort();
   port.onDisconnect.addListener(onGone);

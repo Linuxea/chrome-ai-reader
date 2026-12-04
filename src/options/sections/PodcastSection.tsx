@@ -10,17 +10,17 @@ import { SectionCard } from '../components/SectionCard';
 import { TextField } from '../components/TextField';
 
 export function PodcastSection() {
-  useSettingsStore(s => s.lang);
-  const podcastResourceId = useSettingsStore(s => s.podcastResourceId);
-  const setText = useSettingsStore(s => s.setText);
-  const blurText = useSettingsStore(s => s.blurText);
+  useSettingsStore((s) => s.lang);
+  const podcastResourceId = useSettingsStore((s) => s.podcastResourceId);
+  const setText = useSettingsStore((s) => s.setText);
+  const blurText = useSettingsStore((s) => s.blurText);
 
   return (
     <SectionCard title={t('settings.podcast')}>
       <TextField
         label={t('settings.podcast.resourceId')}
         value={podcastResourceId}
-        onChange={v => setText('podcastResourceId', v)}
+        onChange={(v) => setText('podcastResourceId', v)}
         onBlur={() => blurText('podcastResourceId')}
         placeholder={t('settings.podcast.resourceId.ph')}
         hint={t('settings.podcast.resourceId.hint')}

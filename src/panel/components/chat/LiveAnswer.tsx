@@ -75,7 +75,9 @@ function FailedUserBubble({ msg, retryable }: { msg: ChatMessage; retryable?: bo
     <div className="user-msg-group">
       <div className="user-bubble failed-user" data-msg-id={msg.id}>
         {msg.meta?.quote && <blockquote className="bubble-quote">{msg.meta.quote}</blockquote>}
-        <div className="bubble-text">{msg.meta?.displayText ?? (typeof msg.content === 'string' ? msg.content : '')}</div>
+        <div className="bubble-text">
+          {msg.meta?.displayText ?? (typeof msg.content === 'string' ? msg.content : '')}
+        </div>
       </div>
       {retryable && (
         <div className="user-actions visible">
@@ -94,12 +96,7 @@ function ErrorCard({ live }: { live: LiveStream }) {
   // Key-driven (not translated-text comparison): survives language switches.
   const configError = live.errorKey === 'error.noApiKey' || live.errorKey === 'error.noModelName';
   return (
-    <motion.div
-      className="error-card"
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      role="alert"
-    >
+    <motion.div className="error-card" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} role="alert">
       <Ban size={14} className="error-icon" />
       <span className="error-text">{live.error}</span>
       <span className="error-actions">
@@ -107,7 +104,10 @@ function ErrorCard({ live }: { live: LiveStream }) {
           <button
             className="btn-ghost"
             disabled={retrying}
-            onClick={() => { setRetrying(true); void retryMessage(failed); }}
+            onClick={() => {
+              setRetrying(true);
+              void retryMessage(failed);
+            }}
           >
             <RotateCcw size={13} /> {t('action.retry')}
           </button>

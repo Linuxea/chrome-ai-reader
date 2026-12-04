@@ -1,5 +1,17 @@
 import { useEffect, useState } from 'react';
-import { FileText, Languages, KeyRound, HelpCircle, BookOpenText, GraduationCap, Podcast, PenLine, CircleCheck, Clock, AlertTriangle } from 'lucide-react';
+import {
+  FileText,
+  Languages,
+  KeyRound,
+  HelpCircle,
+  BookOpenText,
+  GraduationCap,
+  Podcast,
+  PenLine,
+  CircleCheck,
+  Clock,
+  AlertTriangle,
+} from 'lucide-react';
 import { handleQuickAction } from '@/panel/lib/quick-action-handler';
 import { useAnnotationStore, onAnnotationClick, annotationFor } from '@/panel/lib/annotation';
 import { useUIStore } from '@/panel/stores/ui-store';
@@ -13,14 +25,16 @@ import { t } from '@/shared/i18n.js';
 /** Tool-style chips: immersive toggle + prompt-backed actions + features. */
 export function QuickActions() {
   const [immersiveOn, setImmersiveOn] = useState(false);
-  useTabsStore(s => s.version);
-  const activeTabId = useTabsStore(s => s.activeTabId);
-  const byTab = useAnnotationStore(s => s.byTab);
+  useTabsStore((s) => s.version);
+  const activeTabId = useTabsStore((s) => s.activeTabId);
+  const byTab = useAnnotationStore((s) => s.byTab);
   const annotation = (activeTabId != null && byTab[activeTabId]) || { kind: 'idle' as const };
 
   // The toggle state belongs to the page shown (legacy reset it on tab
   // switch) — a fresh tab is never in immersive mode.
-  useEffect(() => { setImmersiveOn(false); }, [activeTabId]);
+  useEffect(() => {
+    setImmersiveOn(false);
+  }, [activeTabId]);
 
   return (
     <div className="quick-actions">
@@ -28,7 +42,12 @@ export function QuickActions() {
       <QuickChip label={t('action.translate')} Icon={Languages} onClick={() => void handleQuickAction('translate')} />
       <QuickChip label={t('action.keyInfo')} Icon={KeyRound} onClick={() => void handleQuickAction('keyInfo')} />
       <QuickChip label={t('action.explain')} Icon={HelpCircle} onClick={() => void handleQuickAction('explain')} />
-      <QuickChip label={t('action.immersive')} Icon={BookOpenText} active={immersiveOn} onClick={() => void toggleImmersive(setImmersiveOn)} />
+      <QuickChip
+        label={t('action.immersive')}
+        Icon={BookOpenText}
+        active={immersiveOn}
+        onClick={() => void toggleImmersive(setImmersiveOn)}
+      />
       <QuickChip label={t('action.quiz')} Icon={GraduationCap} onClick={() => void startQuiz()} />
       <QuickChip label={t('podcast.button')} Icon={Podcast} onClick={() => void startPodcast()} />
       <AnnotationChip state={annotation} />
@@ -36,7 +55,17 @@ export function QuickActions() {
   );
 }
 
-function QuickChip({ label, Icon, onClick, active }: { label: string; Icon: typeof FileText; onClick: () => void; active?: boolean }) {
+function QuickChip({
+  label,
+  Icon,
+  onClick,
+  active,
+}: {
+  label: string;
+  Icon: typeof FileText;
+  onClick: () => void;
+  active?: boolean;
+}) {
   return (
     <button className={`action-chip${active ? ' active' : ''}`} onClick={onClick}>
       <Icon size={14} />
@@ -45,7 +74,11 @@ function QuickChip({ label, Icon, onClick, active }: { label: string; Icon: type
   );
 }
 
-function AnnotationChip({ state }: { state: { kind: string; done?: number; total?: number; count?: number; failed?: number; error?: string } }) {
+function AnnotationChip({
+  state,
+}: {
+  state: { kind: string; done?: number; total?: number; count?: number; failed?: number; error?: string };
+}) {
   const label =
     state.kind === 'annotating'
       ? t('annotation.buttonActive', { done: state.done ?? 0, total: state.total ?? 0 })
@@ -54,7 +87,14 @@ function AnnotationChip({ state }: { state: { kind: string; done?: number; total
         : state.kind === 'error'
           ? t('annotation.error')
           : t('annotation.button');
-  const Icon = state.kind === 'annotating' ? Clock : state.kind === 'done' ? CircleCheck : state.kind === 'error' ? AlertTriangle : PenLine;
+  const Icon =
+    state.kind === 'annotating'
+      ? Clock
+      : state.kind === 'done'
+        ? CircleCheck
+        : state.kind === 'error'
+          ? AlertTriangle
+          : PenLine;
   const title =
     state.kind === 'done' && (state.failed ?? 0) > 0
       ? t('annotation.donePartialTitle', { failed: state.failed ?? 0 })

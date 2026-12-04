@@ -48,12 +48,17 @@ export function openDB(): Promise<IDBDatabase> {
         const db = req.result;
         // Another context is upgrading: step aside so it isn't blocked; the
         // next call reopens at the new version.
-        db.onversionchange = () => { db.close(); _dbPromise = null; };
+        db.onversionchange = () => {
+          db.close();
+          _dbPromise = null;
+        };
         resolve(db);
       };
       req.onerror = () => reject(req.error);
     });
-    _dbPromise.catch(() => { _dbPromise = null; });
+    _dbPromise.catch(() => {
+      _dbPromise = null;
+    });
   }
   return _dbPromise;
 }
@@ -65,7 +70,11 @@ export function requestToPromise<T>(req: IDBRequest<T>): Promise<T> {
   });
 }
 
-export async function withStore<T>(store: StoreName, mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
+export async function withStore<T>(
+  store: StoreName,
+  mode: IDBTransactionMode,
+  op: (s: IDBObjectStore) => IDBRequest<T>
+): Promise<T> {
   const db = await openDB();
   return requestToPromise(op(db.transaction(store, mode).objectStore(store)));
 }

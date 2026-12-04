@@ -41,7 +41,9 @@ export function WebTraceView({ steps, live = false }: { steps: LiveWebStep[]; li
         <Globe size={13} className="web-glyph" />
         <span>{summary}</span>
       </summary>
-      {steps.map((step) => <StepLine key={step.id} step={step} />)}
+      {steps.map((step) => (
+        <StepLine key={step.id} step={step} />
+      ))}
     </details>
   );
 }
@@ -50,9 +52,12 @@ function StepLine({ step }: { step: LiveWebStep }) {
   const { action } = step;
   const running = step.status === 'running';
   const Icon = action.type === 'search' ? Search : FileSearch;
-  const label = action.type === 'search' ? t('web.action.search')
-    : action.type === 'open_page' ? t('web.action.openPage')
-    : t('web.action.findInPage');
+  const label =
+    action.type === 'search'
+      ? t('web.action.search')
+      : action.type === 'open_page'
+        ? t('web.action.openPage')
+        : t('web.action.findInPage');
   const state = running ? ' running' : step.status === 'failed' ? ' failed' : ' done';
   return (
     <div className={`web-step${state}`}>
@@ -60,9 +65,9 @@ function StepLine({ step }: { step: LiveWebStep }) {
         <Icon size={12} />
         <span className="web-step-label">{label}</span>
         <span className="web-step-detail">{detailOf(step)}</span>
-        {action.type === 'search' && !running && !step.error && step.sources?.length
-          ? <span className="web-step-count">{t('web.results', { n: step.sources.length })}</span>
-          : null}
+        {action.type === 'search' && !running && !step.error && step.sources?.length ? (
+          <span className="web-step-count">{t('web.results', { n: step.sources.length })}</span>
+        ) : null}
       </div>
       {step.error && <div className="web-step-note">{t('web.failed', { code: step.error })}</div>}
       {action.type === 'search' && step.status === 'completed' && !step.sources?.length && (
@@ -70,7 +75,9 @@ function StepLine({ step }: { step: LiveWebStep }) {
       )}
       {action.type === 'search' && !running && step.sources && step.sources.length > 0 && (
         <ul className="web-results">
-          {step.sources.slice(0, MAX_RESULTS).map((source) => <ResultCard key={source.url} source={source} />)}
+          {step.sources.slice(0, MAX_RESULTS).map((source) => (
+            <ResultCard key={source.url} source={source} />
+          ))}
         </ul>
       )}
     </div>

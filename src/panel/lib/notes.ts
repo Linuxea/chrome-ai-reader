@@ -16,9 +16,12 @@ export async function listNotes(): Promise<Highlight[]> {
   const tabId = core.getActiveTabId();
   const tab = tabId != null ? await chrome.tabs.get(tabId).catch(() => undefined) : undefined;
   const res = tab?.url
-    ? (await sendMessage({ action: 'highlights:list', pageUrl: tab.url })) as { success?: boolean; highlights?: Highlight[] }
+    ? ((await sendMessage({ action: 'highlights:list', pageUrl: tab.url })) as {
+        success?: boolean;
+        highlights?: Highlight[];
+      })
     : undefined;
-  return res?.success ? res.highlights ?? [] : [];
+  return res?.success ? (res.highlights ?? []) : [];
 }
 
 /** Highlight what is selected in the page; returns true on success. */
@@ -46,16 +49,23 @@ export async function updateNote(id: string, note: string): Promise<void> {
 export async function deleteNote(id: string): Promise<void> {
   await sendMessage({ action: 'highlights:delete', id });
   const tabId = core.getActiveTabId();
-  if (tabId != null) sendToContentScript(tabId, { action: 'refreshHighlights' }).catch(() => { /* page gone */ });
+  if (tabId != null)
+    sendToContentScript(tabId, { action: 'refreshHighlights' }).catch(() => {
+      /* page gone */
+    });
 }
 
 export async function exportAllNotes(): Promise<void> {
   const res = (await sendMessage({ action: 'highlights:all' })) as { success?: boolean; highlights?: Highlight[] };
-  const items = res?.success ? res.highlights ?? [] : [];
+  const items = res?.success ? (res.highlights ?? []) : [];
   if (!items.length) {
     useUIStore.getState().pushToast(t('notes.empty'));
     return;
   }
   const date = new Date().toISOString().slice(0, 10);
-  downloadFile(highlightsToMarkdown(items, t('notes.exportHeading')), `${t('app.fullName')}_notes_${date}.md`, 'text/markdown;charset=utf-8');
+  downloadFile(
+    highlightsToMarkdown(items, t('notes.exportHeading')),
+    `${t('app.fullName')}_notes_${date}.md`,
+    'text/markdown;charset=utf-8'
+  );
 }

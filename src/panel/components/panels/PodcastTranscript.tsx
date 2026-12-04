@@ -71,9 +71,20 @@ function DraftLines(): JSX.Element {
   );
 }
 
-type RoundListProps = Pick<PodcastTranscriptProps, 'script' | 'activeRound' | 'roundTimings' | 'bufferedEnd' | 'currentTime' | 'playing' | 'onSeek'>;
+type RoundListProps = Pick<
+  PodcastTranscriptProps,
+  'script' | 'activeRound' | 'roundTimings' | 'bufferedEnd' | 'currentTime' | 'playing' | 'onSeek'
+>;
 
-function RoundList({ script, activeRound, roundTimings, bufferedEnd, currentTime, playing, onSeek }: RoundListProps): JSX.Element {
+function RoundList({
+  script,
+  activeRound,
+  roundTimings,
+  bufferedEnd,
+  currentTime,
+  playing,
+  onSeek,
+}: RoundListProps): JSX.Element {
   const activeRef = useRef<HTMLButtonElement | null>(null);
   /** Until when the list must not follow the audio (the listener scrolled). */
   const followPausedUntil = useRef(0);
@@ -101,9 +112,8 @@ function RoundList({ script, activeRound, roundTimings, bufferedEnd, currentTime
         const seekable = !!timing && timing.startTime <= bufferedEnd + 0.01;
         const active = idx === activeRound;
         const span = timing ? Math.max(0, timing.endTime - timing.startTime) : 0;
-        const progress = active && timing && span > 0
-          ? Math.max(0, Math.min(1, (currentTime - timing.startTime) / span))
-          : 0;
+        const progress =
+          active && timing && span > 0 ? Math.max(0, Math.min(1, (currentTime - timing.startTime) / span)) : 0;
         return (
           <button
             key={idx}
@@ -114,7 +124,9 @@ function RoundList({ script, activeRound, roundTimings, bufferedEnd, currentTime
             disabled={!seekable}
             title={seekable ? t('podcast.jumpToRound') : undefined}
             aria-current={active ? 'true' : undefined}
-            onClick={() => { if (seekable) onSeek(idx); }}
+            onClick={() => {
+              if (seekable) onSeek(idx);
+            }}
           >
             <SpeakerAvatar label={round.speakerLabel} speaking={active && playing} />
             <span className="min-w-0 flex-1">
@@ -130,7 +142,19 @@ function RoundList({ script, activeRound, roundTimings, bufferedEnd, currentTime
 }
 
 export function PodcastTranscript(p: PodcastTranscriptProps): JSX.Element {
-  const { script, activeRound, roundTimings, bufferedEnd, currentTime, playing, drafting, expanded, onToggle, onSeek, sourcePreview } = p;
+  const {
+    script,
+    activeRound,
+    roundTimings,
+    bufferedEnd,
+    currentTime,
+    playing,
+    drafting,
+    expanded,
+    onToggle,
+    onSeek,
+    sourcePreview,
+  } = p;
   const shown = script[activeRound >= 0 ? activeRound : 0];
 
   return (
@@ -159,7 +183,11 @@ export function PodcastTranscript(p: PodcastTranscriptProps): JSX.Element {
             onSeek={onSeek}
           />
         ) : (
-          <CurrentLine key={`now-${activeRound >= 0 ? activeRound : 0}`} round={shown} speaking={playing && activeRound >= 0} />
+          <CurrentLine
+            key={`now-${activeRound >= 0 ? activeRound : 0}`}
+            round={shown}
+            speaking={playing && activeRound >= 0}
+          />
         )}
       </div>
       {script.length > 0 && (

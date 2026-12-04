@@ -92,7 +92,7 @@ export async function sendToAI(
   displayText: string,
   retryQuote?: string,
   imageUris?: string[],
-  tabs?: AttachedTab[],
+  tabs?: AttachedTab[]
 ): Promise<void> {
   const startTabId = core.getActiveTabId();
   const tabState = startTabId != null ? core.getStateForTab(startTabId) : null;
@@ -158,7 +158,7 @@ export async function sendToAI(
     }
 
     const messages: ChatMessage[] = [];
-    const pageContent = fullscreen ? '' : (tabState.pageContent || '');
+    const pageContent = fullscreen ? '' : tabState.pageContent || '';
     const { citations, webSearch } = await readSettings(['citations', 'webSearch']);
     const lang = getCurrentLang();
     const customSystemPrompt = core.getCustomSystemPrompt();
@@ -176,7 +176,9 @@ export async function sendToAI(
         // when the labelled article message follows.
         citations ? getPrompt('citations.rule', lang) : '',
         customSystemPrompt ? getPrompt('default.custom', lang, { custom: customSystemPrompt }) : '',
-      ].filter(Boolean).join('\n');
+      ]
+        .filter(Boolean)
+        .join('\n');
       messages.push({ role: 'system', content: getPrompt('default', lang, { custom: customBlock }) });
     }
     if (pageContent) {
@@ -187,17 +189,26 @@ export async function sendToAI(
       const context = page.partial ? `${getPrompt('default.partial', lang)}\n\n${page.text}` : page.text;
       // The article is a SEPARATE system message: keeps the custom prompt in
       // a short instruction message the model still attends to.
-      messages.push({ role: 'system', content: getPrompt('default.article', lang, { title: tabState.pageTitle, content: context ?? '' }) });
+      messages.push({
+        role: 'system',
+        content: getPrompt('default.article', lang, { title: tabState.pageTitle, content: context ?? '' }),
+      });
     }
 
     // F4: other tabs the user attached, each read fresh (they may have changed).
     if (tabs?.length) {
-      const blocks = await Promise.all(tabs.map(async (tab) => {
-        const r = await extractTabContent(tab.id);
-        return r.ok
-          ? getPrompt('multitab.tab', lang, { title: r.value.title || tab.title, url: r.value.url || tab.url, content: r.value.textContent })
-          : getPrompt('multitab.unreadable', lang, { title: tab.title, url: tab.url });
-      }));
+      const blocks = await Promise.all(
+        tabs.map(async (tab) => {
+          const r = await extractTabContent(tab.id);
+          return r.ok
+            ? getPrompt('multitab.tab', lang, {
+                title: r.value.title || tab.title,
+                url: r.value.url || tab.url,
+                content: r.value.textContent,
+              })
+            : getPrompt('multitab.unreadable', lang, { title: tab.title, url: tab.url });
+        })
+      );
       messages.push({ role: 'system', content: getPrompt('multitab.context', lang, { tabs: blocks.join('\n\n') }) });
     }
 
@@ -226,7 +237,8 @@ export async function sendToAI(
     // images) reach this catch with NO stream entry — fail() would no-op
     // and the failure would be completely silent. Ensure the entry exists.
     const hist = tabState.conversationHistory;
-    const failedUserMessage = hist.length > 0 && hist[hist.length - 1]!.role === 'user' ? hist[hist.length - 1]! : userMessage;
+    const failedUserMessage =
+      hist.length > 0 && hist[hist.length - 1]!.role === 'user' ? hist[hist.length - 1]! : userMessage;
     historyOps.rollbackTrailingUserMessage(tabState, startTabId);
     if (!useStreamStore.getState().streams[startTabId]) useStreamStore.getState().start(startTabId);
     useStreamStore.getState().fail(startTabId, errMsg, failedUserMessage);
@@ -262,7 +274,11 @@ async function resendUserMessage(opts: {
   core.persistForTab(startTabId);
 
   const userContent = rawQuote
-    ? t('ai.quotePrefix') + '\n\n' + safeTruncate(rawQuote, TRUNCATE_LIMITS.QUOTE, t('ai.quoteTruncated')) + '\n\n' + lookupText
+    ? t('ai.quotePrefix') +
+      '\n\n' +
+      safeTruncate(rawQuote, TRUNCATE_LIMITS.QUOTE, t('ai.quoteTruncated')) +
+      '\n\n' +
+      lookupText
     : lookupText;
 
   // Capture images + tabs from the history entry BEFORE truncating — visual
@@ -270,7 +286,7 @@ async function resendUserMessage(opts: {
   // A FAILED send's history entry is already rolled back → fall back to the
   // message's own content parts (the failedUserMessage carries them).
   const retriedImages = extractImagesForRetry(tabState, userContent, msgId) ?? contentImages;
-  const retriedTabs = msgId ? tabState.conversationHistory.find(m => m.id === msgId)?.meta?.tabs : undefined;
+  const retriedTabs = msgId ? tabState.conversationHistory.find((m) => m.id === msgId)?.meta?.tabs : undefined;
 
   // Keep what is being replaced as a branch (‹ n/m › on the new bubble).
   if (msgId) historyOps.branchFromId(tabState, msgId, startTabId);
@@ -309,13 +325,18 @@ export async function editMessage(msg: ChatMessage, editedText: string): Promise
 /** image_url parts of a message's content (string content → none). */
 function imagesFromContent(msg: ChatMessage): string[] | undefined {
   if (typeof msg.content === 'string') return undefined;
-  const uris = msg.content.filter(p => p.type === 'image_url').map(p => (p.type === 'image_url' ? p.image_url.url : ''));
+  const uris = msg.content
+    .filter((p) => p.type === 'image_url')
+    .map((p) => (p.type === 'image_url' ? p.image_url.url : ''));
   return uris.length ? uris : undefined;
 }
 
 function contentToText(msg: ChatMessage): string {
   if (typeof msg.content === 'string') return msg.content;
-  return msg.content.filter(p => p.type === 'text').map(p => p.type === 'text' ? p.text : '').join('\n');
+  return msg.content
+    .filter((p) => p.type === 'text')
+    .map((p) => (p.type === 'text' ? p.text : ''))
+    .join('\n');
 }
 
 /**
@@ -323,17 +344,28 @@ function contentToText(msg: ChatMessage): string {
  * image_url blocks (re-sends images that were part of the original visual
  * message even though the preview bar is long empty).
  */
-function extractImagesForRetry(tabState: { conversationHistory: ChatMessage[] }, userContent: string, msgId?: string): string[] | undefined {
+function extractImagesForRetry(
+  tabState: { conversationHistory: ChatMessage[] },
+  userContent: string,
+  msgId?: string
+): string[] | undefined {
   const hist = tabState.conversationHistory;
   const idx = msgId
-    ? hist.findIndex(m => m.id === msgId && typeof m.content !== 'string')
-    : hist.findLastIndex(m =>
-      m.role === 'user' && typeof m.content !== 'string' &&
-      m.content.filter(p => p.type === 'text').map(p => p.type === 'text' ? p.text : '').join('\n') === userContent,
-    );
+    ? hist.findIndex((m) => m.id === msgId && typeof m.content !== 'string')
+    : hist.findLastIndex(
+        (m) =>
+          m.role === 'user' &&
+          typeof m.content !== 'string' &&
+          m.content
+            .filter((p) => p.type === 'text')
+            .map((p) => (p.type === 'text' ? p.text : ''))
+            .join('\n') === userContent
+      );
   if (idx === -1) return undefined;
   const content = hist[idx]!.content;
   if (typeof content === 'string') return undefined;
-  const uris = content.filter(p => p.type === 'image_url').map(p => p.type === 'image_url' ? p.image_url.url : '');
+  const uris = content
+    .filter((p) => p.type === 'image_url')
+    .map((p) => (p.type === 'image_url' ? p.image_url.url : ''));
   return uris.length ? uris : undefined;
 }

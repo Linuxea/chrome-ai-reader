@@ -26,10 +26,10 @@ interface AnnotationStore {
   _set: (tabId: number, next: TabAnnotation) => void;
 }
 
-export const useAnnotationStore = create<AnnotationStore>()(set => ({
+export const useAnnotationStore = create<AnnotationStore>()((set) => ({
   byTab: {},
   _set: (tabId, next) =>
-    set(s => {
+    set((s) => {
       const byTab = { ...s.byTab };
       if (next.kind === 'idle') delete byTab[tabId];
       else byTab[tabId] = next;
@@ -49,7 +49,9 @@ export async function onAnnotationClick(): Promise<void> {
 
   if (cur.kind === 'done' || cur.kind === 'error') {
     _set(tabId, IDLE);
-    sendToContentScript(tabId, { action: 'clearAnnotation' }).catch(() => { /* page gone */ });
+    sendToContentScript(tabId, { action: 'clearAnnotation' }).catch(() => {
+      /* page gone */
+    });
     return;
   }
   if (cur.kind === 'idle') {

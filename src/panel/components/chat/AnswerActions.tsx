@@ -9,12 +9,22 @@ import { t } from '@/shared/i18n.js';
  * TTS button state is DERIVED from the window-global playback origin — no
  * DOM anchor, so tab switches / re-renders can never lose it.
  */
-export function AnswerActions({ msgId, markdown, tabId, onShare }: { msgId: string; markdown: string; tabId: number | null; onShare?: () => void }) {
+export function AnswerActions({
+  msgId,
+  markdown,
+  tabId,
+  onShare,
+}: {
+  msgId: string;
+  markdown: string;
+  tabId: number | null;
+  onShare?: () => void;
+}) {
   const [copied, setCopied] = useState(false);
-  const playing = useTTSStore(s => s.playing);
-  const audioStarted = useTTSStore(s => s.audioStarted);
-  const origin = useTTSStore(s => s.origin);
-  const downloading = useTTSStore(s => s.downloading);
+  const playing = useTTSStore((s) => s.playing);
+  const audioStarted = useTTSStore((s) => s.audioStarted);
+  const origin = useTTSStore((s) => s.origin);
+  const downloading = useTTSStore((s) => s.downloading);
 
   const thisTTS = playing && origin.msgId === msgId;
   const thisDownloading = downloading?.msgId === msgId;
@@ -24,12 +34,18 @@ export function AnswerActions({ msgId, markdown, tabId, onShare }: { msgId: stri
       await navigator.clipboard.writeText(markdown);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    } catch { /* clipboard unavailable */ }
+    } catch {
+      /* clipboard unavailable */
+    }
   };
 
   return (
     <div className="answer-actions">
-      <button className="answer-action" onClick={() => void copy()} title={copied ? t('action.copied') : t('action.copy')}>
+      <button
+        className="answer-action"
+        onClick={() => void copy()}
+        title={copied ? t('action.copied') : t('action.copy')}
+      >
         {copied ? <Check size={13} /> : <Copy size={13} />}
       </button>
       <button

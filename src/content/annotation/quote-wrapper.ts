@@ -64,7 +64,7 @@ export function findAndWrap(root: HTMLElement, quote: string): HTMLElement | nul
 
 function locateTextNode(
   entries: { node: Text; start: number; length: number }[],
-  globalOffset: number,
+  globalOffset: number
 ): { textNode: Text; localOffset: number } {
   for (const e of entries) {
     if (globalOffset >= e.start && globalOffset <= e.start + e.length) {
@@ -80,7 +80,7 @@ function locateTextNode(
 function manualWrap(
   entries: { node: Text; start: number; length: number }[],
   at: number,
-  end: number,
+  end: number
 ): HTMLElement | null {
   let firstMark: HTMLElement | null = null;
   for (const e of entries) {

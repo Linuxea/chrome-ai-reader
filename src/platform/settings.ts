@@ -113,7 +113,7 @@ const LEGACY_LOCAL_KEYS: readonly SettingKey[] = ['quickCommands'];
 const isLegacyLocal = (key: string): boolean => (LEGACY_LOCAL_KEYS as readonly string[]).includes(key);
 
 /** The keys (of `keys`) that may hold a copy in `storage.local`: secrets, and keys that used to live there. */
-const localKeysOf = (keys: readonly string[]): string[] => keys.filter(k => isSecret(k) || isLegacyLocal(k));
+const localKeysOf = (keys: readonly string[]): string[] => keys.filter((k) => isSecret(k) || isLegacyLocal(k));
 
 /**
  * `chrome.storage.sync`'s per-item limit (`QUOTA_BYTES_PER_ITEM`). A larger
@@ -151,9 +151,7 @@ async function readRaw<K extends SettingKey>(keys: readonly K[]): Promise<Record
   ]);
   const out = {} as Record<K, unknown>;
   for (const k of keys) {
-    out[k] = isSecret(k)
-      ? (isSet(local[k]) ? local[k] : sync[k])
-      : (sync[k] !== undefined ? sync[k] : local[k]);
+    out[k] = isSecret(k) ? (isSet(local[k]) ? local[k] : sync[k]) : sync[k] !== undefined ? sync[k] : local[k];
   }
   return out;
 }
@@ -167,7 +165,9 @@ export async function readSettings<K extends SettingKey>(keys: readonly K[]): Pr
 }
 
 /** Read settings without applying defaults (the options form shows only what the user set). */
-export async function readStoredSettings<K extends SettingKey>(keys: readonly K[]): Promise<Partial<Pick<Settings, K>>> {
+export async function readStoredSettings<K extends SettingKey>(
+  keys: readonly K[]
+): Promise<Partial<Pick<Settings, K>>> {
   const raw = await readRaw(keys);
   const out = {} as Record<K, unknown>;
   for (const k of keys) if (raw[k] !== undefined) out[k] = raw[k];
@@ -196,7 +196,7 @@ export async function writeSettings(values: Partial<Settings>): Promise<void> {
     ops.push(
       chrome.storage.sync.set(plain).then(async () => {
         if (legacy.length) await chrome.storage.local.remove(legacy);
-      }),
+      })
     );
   }
   if (Object.keys(secret).length) {
@@ -231,10 +231,20 @@ export async function removeSettings(keys: readonly string[]): Promise<void> {
  * `ttsAccessKey` was a secret, and a stale one must not sit in `local`.
  */
 const REMOVED_SETTING_KEYS = [
-  'embeddingEnabled', 'embeddingApiKey', 'embeddingApiBase', 'embeddingModel',
-  'embeddingThreshold', 'embeddingMaxPages', 'pageRecords', 'fastModelName',
-  'agentMode', 'ttsResourceId', 'ttsSpeaker',
-  'ttsAppId', 'ttsAccessKey', 'podcastDirect',
+  'embeddingEnabled',
+  'embeddingApiKey',
+  'embeddingApiBase',
+  'embeddingModel',
+  'embeddingThreshold',
+  'embeddingMaxPages',
+  'pageRecords',
+  'fastModelName',
+  'agentMode',
+  'ttsResourceId',
+  'ttsSpeaker',
+  'ttsAppId',
+  'ttsAccessKey',
+  'podcastDirect',
 ];
 
 /** One-time cleanup for retired settings (idempotent; runs at SW startup). */

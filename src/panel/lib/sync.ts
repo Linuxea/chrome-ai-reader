@@ -114,7 +114,7 @@ export function installStateSync(): () => void {
     applyRemoteTabState(tabId, change.newValue as TabState);
   });
 
-  const offMessage = onMessage(msg => {
+  const offMessage = onMessage((msg) => {
     const action = msg.action as string;
     if (typeof action !== 'string' || !action.startsWith('sync.')) return;
     const tabId = core.getActiveTabId();
@@ -139,7 +139,10 @@ export function installStateSync(): () => void {
     }
   });
 
-  return () => { offStorage(); offMessage(); };
+  return () => {
+    offStorage();
+    offMessage();
+  };
 }
 
 /** The owning page opened its port — mirror a live entry (typing indicator). */
