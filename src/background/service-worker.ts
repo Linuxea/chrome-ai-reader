@@ -12,7 +12,7 @@ import {
   getCachedAnnotations, saveCachedAnnotations, respond,
 } from './sw-highlights';
 import type { AnnotationCacheEntry } from '../shared/highlights';
-import { migrateSecretsToLocal, cleanupRemovedSettings, onSettingsChange, DEFAULT_API_BASE, DEFAULT_ANTHROPIC_API_BASE } from '../platform/settings';
+import { migrateSecretsToLocal, migrateQuickCommandsToSync, cleanupRemovedSettings, onSettingsChange, DEFAULT_API_BASE, DEFAULT_ANTHROPIC_API_BASE } from '../platform/settings';
 import { setupContextMenus, onMenuClicked, onCommand } from './sw-menus';
 import { handleTranslate } from './sw-translate';
 import { listAnthropicModels } from './providers/anthropic';
@@ -21,6 +21,8 @@ import type { MessageContentPart } from '../shared/types';
 
 // Secrets saved by older versions lived in storage.sync; move them to local.
 migrateSecretsToLocal().catch((e: unknown) => console.error('secret migration failed:', e));
+// Quick commands moved the other way (local → sync, so they follow the account).
+migrateQuickCommandsToSync().catch((e: unknown) => console.error('quick-command migration failed:', e));
 // Related reading (知识关联) was removed: drop its settings and records.
 cleanupRemovedSettings().catch((e: unknown) => console.error('removed-settings cleanup failed:', e));
 

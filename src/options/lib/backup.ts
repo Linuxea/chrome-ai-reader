@@ -11,21 +11,18 @@
  *   - checkbox keys missing from the backup fall back to their defaults;
  *   - composerTools is filtered against COMPOSER_TOOL_IDS (the same
  *     table the panel uses);
- *   - quickCommands travel in storage.local, replaced wholesale, and an
- *     explicit empty array clears them.
+ *   - quickCommands (a setting like the others) travel in the file as
+ *     their own field, replaced wholesale, and an explicit empty array
+ *     clears them.
  */
 import {
   COMPOSER_TOOL_IDS,
   isSecret,
   type ComposerToolId,
+  type QuickCommand,
 } from '@/platform/settings';
 
-export interface QuickCommand {
-  name: string;
-  prompt: string;
-}
-
-export const COMMANDS_KEY = 'quickCommands';
+export type { QuickCommand };
 
 /** Every settings key a backup carries (the legacy SYNC_FIELDS). */
 export const BACKUP_FIELDS: readonly string[] = [

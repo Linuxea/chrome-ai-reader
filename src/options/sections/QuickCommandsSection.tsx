@@ -1,14 +1,28 @@
 /**
- * Quick commands — the "/"-invoked prompts, stored in storage.local under
- * COMMANDS_KEY. Controlled CRUD replacing the legacy innerHTML editor:
- * validation (non-empty, no whitespace or "/", no duplicate names) is the
- * same, and an import that rewrites the list lands here via the storage
- * change listener (no direct coupling to the Data section).
+ * Quick commands — the "/"-invoked prompts, stored as the `quickCommands`
+ * setting (storage.sync, via platform/settings) so they follow the account.
+ * Controlled CRUD replacing the legacy innerHTML editor: validation
+ * (non-empty, no whitespace or "/", no duplicate names) is the same, and an
+ * import that rewrites the list lands here via the settings subscription
+ * (no direct coupling to the Data section).
+ *
+ * The whole list is ONE sync item: a list over sync's per-item limit is
+ * refused before it is written, with a message that says so. (Chrome's raw
+ * quota error would otherwise follow a "saved" toast — writes used to be
+ * fire-and-forget.)
  */
 import { useCallback, useEffect, useState } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { t } from '@/shared/i18n.js';
-import { COMMANDS_KEY, type QuickCommand } from '../lib/backup';
+import {
+  onSettingsChange,
+  readStoredSettings,
+  removeSettings,
+  syncItemBytes,
+  writeSettings,
+  SYNC_MAX_ITEM_BYTES,
+  type QuickCommand,
+} from '@/platform/settings';
 import { useSettingsStore } from '../settings-store';
 import { SectionCard } from '../components/SectionCard';
 
@@ -19,16 +33,6 @@ interface EditorState {
   prompt: string;
 }
 
-function readCommands(data: Record<string, unknown>): QuickCommand[] {
-  const stored = data[COMMANDS_KEY];
-  return Array.isArray(stored) ? (stored as QuickCommand[]) : [];
-}
-
-function writeCommands(commands: QuickCommand[]): void {
-  if (commands.length === 0) chrome.storage.local.remove(COMMANDS_KEY);
-  else chrome.storage.local.set({ [COMMANDS_KEY]: commands });
-}
-
 export function QuickCommandsSection() {
   useSettingsStore(s => s.lang);
   const pushStatus = useSettingsStore(s => s.pushStatus);
@@ -36,22 +40,36 @@ export function QuickCommandsSection() {
   const [editor, setEditor] = useState<EditorState | null>(null);
 
   const reload = useCallback(() => {
-    chrome.storage.local.get([COMMANDS_KEY], data => {
-      setCommands(readCommands(data));
+    void readStoredSettings(['quickCommands']).then(({ quickCommands }) => {
+      setCommands(Array.isArray(quickCommands) ? quickCommands : []);
     });
   }, []);
 
   useEffect(() => {
     reload();
     // Imports (and other tabs) rewrite the list in storage — follow along.
-    const listener = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'local' && changes[COMMANDS_KEY]) reload();
-    };
-    chrome.storage.onChanged.addListener(listener);
-    return () => chrome.storage.onChanged.removeListener(listener);
+    return onSettingsChange(['quickCommands'], reload);
   }, [reload]);
 
-  const saveEditor = () => {
+  /** Persist the list. Resolves false when it was refused — a status says why. */
+  const save = async (next: QuickCommand[]): Promise<boolean> => {
+    const bytes = syncItemBytes('quickCommands', next);
+    if (bytes > SYNC_MAX_ITEM_BYTES) {
+      pushStatus(t('status.commandTooLarge', { bytes, max: SYNC_MAX_ITEM_BYTES }), 'error');
+      return false;
+    }
+    try {
+      // Never store an empty list: the key is removed, like an emptied text field.
+      if (next.length === 0) await removeSettings(['quickCommands']);
+      else await writeSettings({ quickCommands: next });
+      return true;
+    } catch (err) {
+      pushStatus(`${t('status.saveFailed')}${err instanceof Error ? `：${err.message}` : ''}`, 'error');
+      return false;
+    }
+  };
+
+  const saveEditor = async () => {
     if (!editor) return;
     const name = editor.name.trim();
     const prompt = editor.prompt.trim();
@@ -70,19 +88,23 @@ export function QuickCommandsSection() {
     const next = [...commands];
     if (editor.index === -1) next.push({ name, prompt });
     else next[editor.index] = { name, prompt };
-    writeCommands(next);
+    if (!(await save(next))) return;
     setCommands(next);
     setEditor(null);
     pushStatus(t('status.commandSaved'), 'success');
   };
 
-  const remove = (index: number) => {
+  const remove = async (index: number) => {
     const next = commands.filter((_, i) => i !== index);
-    writeCommands(next);
+    if (!(await save(next))) return;
     setCommands(next);
     setEditor(null);
     pushStatus(t('status.commandDeleted'), 'success');
   };
+
+  // A legacy local copy that could not be moved to sync (over the limit) is
+  // still listed — say why it is not following the account.
+  const tooLarge = commands.length > 0 && syncItemBytes('quickCommands', commands) > SYNC_MAX_ITEM_BYTES;
 
   return (
     <SectionCard title={t('settings.commands')}>
@@ -90,6 +112,14 @@ export function QuickCommandsSection() {
         className="field-hint"
         dangerouslySetInnerHTML={{ __html: t('settings.commands.hint') }}
       />
+      {tooLarge && (
+        <p className="field-warning">
+          {t('settings.commands.tooLargeHint', {
+            bytes: syncItemBytes('quickCommands', commands),
+            max: SYNC_MAX_ITEM_BYTES,
+          })}
+        </p>
+      )}
 
       <div className="quick-commands-list">
         {commands.length === 0 && !editor && (
@@ -123,7 +153,7 @@ export function QuickCommandsSection() {
                 type="button"
                 className="icon-btn"
                 title={t('settings.commands.delete')}
-                onClick={() => remove(idx)}
+                onClick={() => void remove(idx)}
               >
                 <Trash2 size={14} />
               </button>

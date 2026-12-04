@@ -57,6 +57,7 @@ const {
 
 vi.mock('../../src/platform/settings.js', () => ({
   migrateSecretsToLocal: vi.fn(() => Promise.resolve()),
+  migrateQuickCommandsToSync: vi.fn(() => Promise.resolve()),
   cleanupRemovedSettings: vi.fn(() => Promise.resolve()),
   onSettingsChange: vi.fn(() => () => {}),
   DEFAULT_API_BASE: 'https://api.deepseek.com',

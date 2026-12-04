@@ -2,6 +2,7 @@ import type { TabState, ChatMessage } from '../shared/types';
 import type { QuizSession } from '../shared/quiz';
 import { stripImagesForPersistence } from '../shared/strip-images';
 import { ensureMessageIds } from '../shared/ids';
+import { readSettings } from '@/platform/settings';
 
 /**
  * Debounce window for field-setter persistence. High-frequency setters
@@ -157,18 +158,18 @@ export interface InitStateOptions {
 }
 
 export async function initState(opts: InitStateOptions = {}): Promise<void> {
-  // All four reads are independent — start them together. Only the
-  // session.get below depends on the tab binding's result.
-  const [data, tabs, local, syncData] = await Promise.all([
-    chrome.storage.sync.get(['systemPrompt']),
+  // The two reads are independent — start them together. Only the
+  // session.get below depends on the tab binding's result. Settings go
+  // through platform/settings, like everywhere else: it knows each key's
+  // home (quickCommands live in sync, with a legacy local copy).
+  const [settings, tabs] = await Promise.all([
+    readSettings(['systemPrompt', 'suggestQuestions', 'quickCommands']),
     chrome.tabs.query({ active: true, currentWindow: true }),
-    chrome.storage.local.get(['quickCommands']),
-    chrome.storage.sync.get(['suggestQuestions']),
   ]);
 
-  if (data.systemPrompt) _customSystemPrompt = data.systemPrompt as string;
-  if (local.quickCommands) _quickCommands = local.quickCommands as QuickCommand[];
-  if (syncData.suggestQuestions !== undefined) _suggestQuestionsEnabled = syncData.suggestQuestions as boolean;
+  if (settings.systemPrompt) _customSystemPrompt = settings.systemPrompt;
+  if (settings.quickCommands) _quickCommands = settings.quickCommands;
+  if (settings.suggestQuestions !== undefined) _suggestQuestionsEnabled = settings.suggestQuestions;
 
   if (opts.bindTabId != null) {
     _activeTabId = opts.bindTabId;

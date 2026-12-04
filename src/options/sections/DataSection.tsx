@@ -9,13 +9,19 @@ import { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { t } from '@/shared/i18n.js';
 import { downloadFile } from '@/shared/download';
-import { readStoredSettings, removeSettings, writeSettings, type SettingKey } from '@/platform/settings';
+import {
+  readStoredSettings,
+  removeSettings,
+  writeSettings,
+  syncItemBytes,
+  SYNC_MAX_ITEM_BYTES,
+  type SettingKey,
+} from '@/platform/settings';
 import { useSettingsStore } from '../settings-store';
 import { SectionCard } from '../components/SectionCard';
 import { ToggleRow } from '../components/ToggleRow';
 import {
   BACKUP_FIELDS,
-  COMMANDS_KEY,
   buildExportData,
   isBackupFile,
   planImport,
@@ -27,15 +33,10 @@ export function DataSection() {
   const fileInput = useRef<HTMLInputElement>(null);
 
   const onExport = async () => {
-    const [stored, localData] = await Promise.all([
-      readStoredSettings(BACKUP_FIELDS as readonly SettingKey[]),
-      chrome.storage.local.get([COMMANDS_KEY]),
-    ]);
-    const data = buildExportData(
-      stored as Record<string, unknown>,
-      localData[COMMANDS_KEY] as { name: string; prompt: string }[] | undefined,
-      includeSecrets,
-    );
+    // quickCommands is a setting like the rest — it is not in BACKUP_FIELDS
+    // only because its import rules differ — so it is read the same way.
+    const stored = await readStoredSettings([...BACKUP_FIELDS, 'quickCommands'] as readonly SettingKey[]);
+    const data = buildExportData(stored as Record<string, unknown>, stored.quickCommands, includeSecrets);
     downloadFile(
       JSON.stringify(data, null, 2),
       `ai-reader-settings-${new Date().toISOString().slice(0, 10)}.json`,
@@ -54,16 +55,27 @@ export function DataSection() {
       }
       const plan = planImport(data);
 
+      // The whole list is one sync item. Refused BEFORE anything is written,
+      // so a too-large list cannot leave the other settings half-applied.
+      const commandsBytes = plan.commands ? syncItemBytes('quickCommands', plan.commands) : 0;
+      if (commandsBytes > SYNC_MAX_ITEM_BYTES) {
+        useSettingsStore
+          .getState()
+          .pushStatus(t('status.commandTooLarge', { bytes: commandsBytes, max: SYNC_MAX_ITEM_BYTES }), 'error');
+        return;
+      }
+
       await Promise.all([
         removeSettings(plan.toRemove),
         writeSettings(plan.values as Parameters<typeof writeSettings>[0]),
-        ...(plan.commands !== undefined
-          ? [
+        // The list is replaced wholesale; an explicit empty array clears it.
+        ...(plan.commands === undefined
+          ? []
+          : [
               plan.commands.length === 0
-                ? chrome.storage.local.remove(COMMANDS_KEY)
-                : chrome.storage.local.set({ [COMMANDS_KEY]: plan.commands }),
-            ]
-          : []),
+                ? removeSettings(['quickCommands'])
+                : writeSettings({ quickCommands: plan.commands }),
+            ]),
       ]);
 
       // Reload the whole form from storage — the visible state is exactly

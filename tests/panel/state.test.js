@@ -113,12 +113,21 @@ describe('initState', () => {
     expect(state.getCustomSystemPrompt()).toBe('You are a poet');
   });
 
-  it('loads quickCommands from local storage', async () => {
-    store.local.quickCommands = [{ name: 'cmd1', prompt: 'Do something' }];
+  it('loads quickCommands from sync, falling back to the legacy local copy', async () => {
+    // an older version kept the list in local: still found while sync has none
+    store.local.quickCommands = [{ name: 'legacy', prompt: 'Do something' }];
     await state.initState();
     expect(state.getQuickCommands()).toEqual([
-      { name: 'cmd1', prompt: 'Do something' },
+      { name: 'legacy', prompt: 'Do something' },
     ]);
+
+    // sync is the home: once it holds a list, the old copy no longer counts
+    store.sync.quickCommands = [{ name: 'cmd1', prompt: 'Do something else' }];
+    await state.initState();
+    expect(state.getQuickCommands()).toEqual([
+      { name: 'cmd1', prompt: 'Do something else' },
+    ]);
+    store.sync.quickCommands = undefined;
   });
 
   it('creates active tab state from chrome.tabs.query', async () => {

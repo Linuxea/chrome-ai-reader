@@ -69,6 +69,7 @@ const TRANSLATIONS = {
     'settings.commands.save': '保存',
     'settings.commands.edit': '编辑',
     'settings.commands.delete': '删除',
+    'settings.commands.tooLargeHint': '这份快捷指令共 {bytes} 字节，超过同步存储单项 {max} 字节的上限，所以还没有同步到你的账号。精简后保存即可。',
 
     'settings.usage': '用量统计',
     'settings.usage.hint': '按模型统计的请求次数和 token 用量（只统计接口返回了用量数据的请求）。',
@@ -192,6 +193,7 @@ const TRANSLATIONS = {
     'status.commandDuplicate': '指令名称已存在',
     'status.commandSaved': '指令已保存',
     'status.commandDeleted': '指令已删除',
+    'status.commandTooLarge': '快捷指令共 {bytes} 字节，超过同步存储单项 {max} 字节的上限，无法保存，请精简后再试',
     'status.exported': '设置已导出',
     'status.invalidFile': '无效的设置文件格式',
     'status.imported': '设置已导入并保存',
@@ -417,6 +419,7 @@ const TRANSLATIONS = {
     'settings.commands.save': 'Save',
     'settings.commands.edit': 'Edit',
     'settings.commands.delete': 'Delete',
+    'settings.commands.tooLargeHint': 'These quick commands take {bytes} bytes, over the {max}-byte sync limit per item, so they are not synced to your account. Trim them and save.',
 
     'settings.usage': 'Usage',
     'settings.usage.hint': 'Requests and tokens per model (only requests whose API reported usage).',
@@ -540,6 +543,7 @@ const TRANSLATIONS = {
     'status.commandDuplicate': 'Command name already exists',
     'status.commandSaved': 'Command saved',
     'status.commandDeleted': 'Command deleted',
+    'status.commandTooLarge': 'Quick commands take {bytes} bytes, over the {max}-byte sync limit per item, so they were not saved. Trim them and try again.',
     'status.exported': 'Settings exported',
     'status.invalidFile': 'Invalid settings file format',
     'status.imported': 'Settings imported and saved',

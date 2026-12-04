@@ -1,6 +1,7 @@
 /**
- * Tests for platform/settings.ts — area routing (secrets → local), defaults,
- * migration of legacy secrets out of sync, and change subscription.
+ * Tests for platform/settings.ts — area routing (secrets → local,
+ * quickCommands → sync with a legacy local copy), defaults, the startup
+ * migrations, and change subscription.
  */
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 
@@ -35,6 +36,7 @@ vi.stubGlobal('chrome', {
 
 import {
   readSettings, readStoredSettings, writeSettings, removeSettings, migrateSecretsToLocal, onSettingsChange, DEFAULT_API_BASE,
+  migrateQuickCommandsToSync, syncItemBytes, SYNC_MAX_ITEM_BYTES,
 } from '../../src/platform/settings';
 
 beforeEach(() => {
@@ -93,5 +95,85 @@ describe('platform/settings', () => {
     off();
     await writeSettings({ modelName: 'x' });
     expect(cb).toHaveBeenCalledTimes(1);
+  });
+
+  // --- quickCommands: moved local → sync so the commands follow the account ---
+
+  it('quickCommands live in sync; a write clears the legacy local copy', async () => {
+    store.local = { quickCommands: [{ name: 'old', prompt: 'p' }] };
+    await writeSettings({ quickCommands: [{ name: 'a', prompt: 'p' }] });
+    expect(store.sync.quickCommands).toEqual([{ name: 'a', prompt: 'p' }]);
+    expect(store.local).toEqual({});
+  });
+
+  it('reads fall back to the legacy local copy only while sync has nothing', async () => {
+    const legacy = [{ name: 'legacy', prompt: 'p' }];
+    store.local = { quickCommands: legacy };
+    expect((await readSettings(['quickCommands'])).quickCommands).toEqual(legacy);
+    expect((await readStoredSettings(['quickCommands'])).quickCommands).toEqual(legacy);
+
+    store.sync.quickCommands = [{ name: 'synced', prompt: 'p' }];
+    expect((await readSettings(['quickCommands'])).quickCommands).toEqual([{ name: 'synced', prompt: 'p' }]);
+  });
+
+  it('a write sync refuses leaves the legacy copy alone', async () => {
+    store.local = { quickCommands: [{ name: 'legacy', prompt: 'p' }] };
+    vi.mocked(chrome.storage.sync.set).mockRejectedValueOnce(new Error('quota'));
+    await expect(writeSettings({ quickCommands: [{ name: 'a', prompt: 'p' }] })).rejects.toThrow('quota');
+    expect(store.local.quickCommands).toEqual([{ name: 'legacy', prompt: 'p' }]);
+  });
+
+  it('migrateQuickCommandsToSync moves a legacy list, prefers a value already in sync, keeps one sync refuses', async () => {
+    store.local = { quickCommands: [{ name: 'a', prompt: 'p' }] };
+    await migrateQuickCommandsToSync();
+    expect(store.sync.quickCommands).toEqual([{ name: 'a', prompt: 'p' }]);
+    expect(store.local).toEqual({});
+
+    // arrived from another device meanwhile: the local copy is stale
+    store.sync.quickCommands = [{ name: 'synced', prompt: 'p' }];
+    store.local.quickCommands = [{ name: 'stale', prompt: 'p' }];
+    await migrateQuickCommandsToSync();
+    expect(store.sync.quickCommands).toEqual([{ name: 'synced', prompt: 'p' }]);
+    expect(store.local).toEqual({});
+
+    // too large for sync: it stays in local, and reads still find it
+    const big = [{ name: 'big', prompt: 'x'.repeat(9000) }];
+    store.sync = {};
+    store.local = { quickCommands: big };
+    vi.mocked(chrome.storage.sync.set).mockRejectedValueOnce(new Error('quota'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await migrateQuickCommandsToSync();
+    warn.mockRestore();
+    expect(store.sync).toEqual({});
+    expect(store.local).toEqual({ quickCommands: big });
+    expect((await readSettings(['quickCommands'])).quickCommands).toEqual(big);
+  });
+
+  it('removeSettings also clears the legacy local copy of quickCommands', async () => {
+    store.sync = { quickCommands: [{ name: 'a', prompt: 'p' }], modelName: 'm' };
+    store.local = { quickCommands: [{ name: 'legacy', prompt: 'p' }] };
+    await removeSettings(['quickCommands']);
+    expect(store.sync).toEqual({ modelName: 'm' });
+    expect(store.local).toEqual({});
+  });
+
+  it('onSettingsChange reports quickCommands from sync only — the local cleanup after a write is not a change', async () => {
+    const cb = vi.fn();
+    store.local = { quickCommands: [{ name: 'legacy', prompt: 'p' }] };
+    const off = onSettingsChange(['quickCommands'], cb);
+    await writeSettings({ quickCommands: [{ name: 'a', prompt: 'p' }] });
+    expect(cb).toHaveBeenCalledTimes(1);
+    expect(cb).toHaveBeenLastCalledWith({ quickCommands: [{ name: 'a', prompt: 'p' }] });
+    // Chrome also fires for the local removal; it is not the key's home
+    listeners.forEach((l) => l({ quickCommands: { newValue: undefined } }, 'local'));
+    expect(cb).toHaveBeenCalledTimes(1);
+    off();
+  });
+
+  it('syncItemBytes measures what sync counts: the value\'s JSON plus the key, in UTF-8 bytes', () => {
+    expect(syncItemBytes('k', { a: 1 })).toBe('k'.length + '{"a":1}'.length);
+    expect(syncItemBytes('', '中')).toBe(5); // two quotes + a three-byte character
+    expect(syncItemBytes('k', undefined)).toBe(1);
+    expect(SYNC_MAX_ITEM_BYTES).toBe(8192);
   });
 });
