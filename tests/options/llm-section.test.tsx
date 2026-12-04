@@ -12,6 +12,7 @@ vi.stubGlobal('chrome', chrome);
 
 import { LlmSection } from '@/options/sections/LlmSection';
 import { useSettingsStore } from '@/options/settings-store';
+import { TEXT_PERSIST_DEBOUNCE_MS } from '@/options/lib/save';
 import { t } from '@/shared/i18n.js';
 
 const clearStorage = () => {
@@ -50,7 +51,7 @@ describe('LlmSection', () => {
     await vi.waitFor(() => expect(store.local.apiKey).toBe('sk-abc')); // secret → local
   });
 
-  it('shows the non-blocking sk- warning only when the heuristic fires', () => {
+  it('shows the non-blocking sk- warning only when the heuristic fires', async () => {
     render(<LlmSection />);
     const apiKey = input(t('settings.llm.apiKey'));
     const apiBase = input(t('settings.llm.apiBase'));
@@ -66,6 +67,14 @@ describe('LlmSection', () => {
     fireEvent.change(apiBase, { target: { value: '' } });
     fireEvent.change(apiKey, { target: { value: 'sk-123' } });
     expect(screen.queryByText(t('error.apiKeyHint'))).not.toBeInTheDocument();
+
+    // Those keystrokes scheduled debounced persists that nothing blurs away.
+    // When they fire they save the apiKey — and a saved apiKey triggers
+    // `refreshModels()`, i.e. a sendMessage, a status and a modelsLoading flip
+    // landing in WHICHEVER test runs ~500 ms later: it turned the next test's
+    // refresh button into "loading" and ate its one-shot mock (seen in 2 of 6
+    // coverage runs, 2026-12-04). Wait them out here, where they belong.
+    await new Promise(resolve => setTimeout(resolve, TEXT_PERSIST_DEBOUNCE_MS + 60));
   });
 
   it('provider switch rewrites the placeholders and writes immediately', async () => {
