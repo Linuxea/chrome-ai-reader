@@ -32,9 +32,11 @@ export default function App() {
         <TtsIndicator />
         <MessageList />
         <QuizCard />
+        {/* One podcast slot above the composer: the full card on the origin
+            tab, the mini-player on every other one. */}
         <PodcastCard />
-        <Composer />
         <PodcastMiniPlayer />
+        <Composer />
         <Sheets />
         <ShareModal />
         <Toasts />

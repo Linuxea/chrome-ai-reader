@@ -22,6 +22,11 @@
  *   (defensive call into tts-controller), and a TTS start signals
  *   `stopPodcastForTTS()` — cancel while generating, pause-keep-buffers
  *   while playing (replay/download stay available).
+ *
+ * Player primitives (the redesigned card): seeking is by TIME and clamped
+ * to the buffered range — the element has no duration until the stream
+ * ends — the bar is drawn against `playbackExtent()`, and the playback
+ * rate is the store's `rate` (memory-only, survives sessions).
  */
 import { t, getCurrentLang } from '@/shared/i18n.js';
 import { getPrompt } from '@/shared/prompts';
@@ -57,6 +62,12 @@ const SPEAKER_MAP: Record<string, string> = {
   'B': 'zh_female_mizaitongxue_v2_saturn_bigtts',
 };
 const DEFAULT_SPEAKER = 'zh_female_mizaitongxue_v2_saturn_bigtts';
+/**
+ * Playback-rate steps — the same ladder as the read-aloud player's
+ * (`lib/tts/player.ts` `TTS_SPEED_STEPS`), copied rather than imported so
+ * the podcast does not pull in the TTS player module for four numbers.
+ */
+export const PODCAST_RATE_STEPS = [1, 1.25, 1.5, 2] as const;
 
 // --- pure helpers (exported for tests) ----------------------------------------
 
@@ -140,6 +151,72 @@ export function extractPodcastTitle(rounds: NlpRound[]): string {
   let title = firstTexts.replace(/[，。！？、；："'「」『』【】（）《》—…\s]+/g, ' ').trim().slice(0, 60);
   if (title.length > 30) { const lastPunct = title.lastIndexOf(' ', 30); title = title.slice(0, lastPunct > 0 ? lastPunct : 30); }
   return title.replace(/[/\\:*?"<>|]/g, '_').trim();
+}
+
+/**
+ * The length the progress bar is drawn against. The audio element's own
+ * duration is 0 until the stream has ENDED: an open MediaSource has none
+ * (NaN right after the first append, Infinity after that — measured
+ * 2026-12-04 on Chrome for Testing 156 with a real mp3), and the API streams
+ * the audio while it still synthesizes, so most of a session has no real
+ * total. Until then: the mean length of the synthesized rounds × the number
+ * of rounds, never below what is already buffered. While the first round is
+ * still in flight, all there is, is part of it — that partial length stands
+ * in for the mean.
+ */
+export function playbackExtent(p: {
+  duration: number;
+  bufferedEnd: number;
+  roundTimings: RoundTiming[];
+  scriptLength: number;
+}): number {
+  if (p.duration > 0) return p.duration;
+  const done = p.roundTimings.length;
+  if (p.scriptLength > 0 && (done > 0 || p.bufferedEnd > 0)) {
+    const mean = done > 0
+      ? p.roundTimings.reduce((sum, r) => sum + Math.max(0, r.endTime - r.startTime), 0) / done
+      : p.bufferedEnd;
+    return Math.max(p.bufferedEnd, mean * p.scriptLength);
+  }
+  return p.bufferedEnd;
+}
+
+/** What the player's one main button does in the current state. */
+export type PodcastMainAction = 'pause' | 'play' | 'replay';
+
+/**
+ * "done" AT THE END means the programme ran out → the button replays it.
+ * "done" elsewhere only happens when TTS stopped the podcast mid-way → it
+ * was merely paused, and the button resumes it.
+ */
+export function mainAction(s: {
+  status: PodcastStatus;
+  playing: boolean;
+  currentTime: number;
+  duration: number;
+}): PodcastMainAction {
+  if (s.playing) return 'pause';
+  const atEnd = s.status === 'done' && s.duration > 0 && s.currentTime >= s.duration - 0.75;
+  return atEnd ? 'replay' : 'play';
+}
+
+/**
+ * The cover pictograph the metadata call may return: exactly its FIRST
+ * grapheme, and only when that grapheme starts with a pictograph — a stray
+ * word, a digit or a hashtag must not be drawn as a 24px "cover" — and never
+ * longer than a ZWJ sequence needs. Anything else → undefined (default icon).
+ */
+export function pickCoverEmoji(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  let grapheme = Array.from(trimmed)[0]!;
+  if (typeof Intl.Segmenter === 'function') {
+    const first = new Intl.Segmenter('zh', { granularity: 'grapheme' }).segment(trimmed)[Symbol.iterator]().next().value;
+    if (first) grapheme = first.segment;
+  }
+  if (Array.from(grapheme).length > 12) return undefined;
+  return /^\p{Extended_Pictographic}/u.test(grapheme) ? grapheme : undefined;
 }
 
 // --- ordered byte queue (MSE feeds one appendBuffer at a time) -----------------
@@ -304,11 +381,25 @@ function teardownAudio(): void {
   store().resetPlayback();
 }
 
+/** The element's duration once the stream has ended; 0 while it is open
+ *  (NaN / Infinity — see `playbackExtent`). */
+function finiteDuration(el: HTMLAudioElement): number {
+  return isFinite(el.duration) && el.duration > 0 ? el.duration : 0;
+}
+
+/** End of the buffered audio in seconds; 0 while nothing is buffered. */
+function bufferedEndSeconds(): number {
+  const sb = sourceBuffer;
+  return sb && sb.buffered.length > 0 ? sb.buffered.end(sb.buffered.length - 1) : 0;
+}
+
 function initPlayback(): void {
   const ms = new MediaSource();
   mediaSource = ms;
   const audio = new Audio();
   audio.src = URL.createObjectURL(ms);
+  // A listener's chosen rate outlives the session it was chosen in.
+  audio.playbackRate = store().rate;
   audioEl = audio;
   chunkQueue = new OrderedChunkQueue(
     {
@@ -326,6 +417,8 @@ function initPlayback(): void {
       if (audioEl && audioEl.paused && sourceBuffer && sourceBuffer.buffered.length > 0) {
         playPromise = audioEl.play().catch(() => {});
       }
+      // The seek ceiling and the bar's buffered band follow every append.
+      store().setPlayback({ bufferedEnd: bufferedEndSeconds() });
       chunkQueue?.notifyAppendEnd();
     });
     // Chunks may have queued up before sourceopen — start feeding now.
@@ -333,14 +426,17 @@ function initPlayback(): void {
   });
   audio.addEventListener('timeupdate', () => {
     if (!audioEl) return;
-    const d = audioEl.duration;
-    store().setPlayback({
-      currentTime: audioEl.currentTime,
-      ...(isFinite(d) ? { duration: d } : {}),
-    });
+    store().setPlayback({ currentTime: audioEl.currentTime, duration: finiteDuration(audioEl) });
+  });
+  // The total appears when the stream ends — which may be while paused,
+  // when no timeupdate fires.
+  audio.addEventListener('durationchange', () => {
+    if (audioEl) store().setPlayback({ duration: finiteDuration(audioEl) });
   });
   audio.addEventListener('ended', () => {
-    setStatus('done');
+    // A synthesis that failed after some audio arrived still reports the
+    // failure when that audio runs out — only a clean programme is "done".
+    if (getNowPlaying()?.status !== 'error') setStatus('done');
     store().setPlayback({ playing: false });
   });
   audio.addEventListener('play', () => store().setPlayback({ playing: true }));
@@ -397,10 +493,11 @@ function requestPodcastMetadata(fullScript: string): void {
       try {
         const jsonMatch = extractJsonObject(result);
         if (!jsonMatch) return;
-        const data = JSON.parse(jsonMatch) as { title?: string; description?: string };
+        const data = JSON.parse(jsonMatch) as { title?: string; description?: string; emoji?: unknown };
         if (data.title) {
           podcastTitle = data.title.replace(/[/\\:*?"<>|]/g, '_').trim();
-          store().updateNowPlaying({ title: data.title, description: data.description });
+          const emoji = pickCoverEmoji(data.emoji);
+          store().updateNowPlaying({ title: data.title, description: data.description, ...(emoji ? { emoji } : {}) });
         }
       } catch (e) {
         console.error('[Podcast] Failed to parse metadata:', e);
@@ -527,6 +624,11 @@ async function generateAudio(rounds: NlpRound[]): Promise<void> {
     } else if (msg.type === 'error') {
       audioSessionOpen = false;
       setStatus('error', msg.errorKey ? t(msg.errorKey) : (msg.error || t('podcast.audioError')));
+      // Audio that already arrived stays playable (the card keeps its
+      // controls while `hasAudio`): end that stream like the disconnect path
+      // does, so the half programme is a complete file — seekable,
+      // replayable, downloadable — and not an open one with no duration.
+      if (audioEl && mediaSource) endStreamWhenDrained();
       resetPodcastState();
     }
   });
@@ -653,17 +755,53 @@ export function handlePlayPause(): void {
   }
 }
 
-/** Seek to a [0,1] ratio of the buffered stream (progress-bar drag). */
+/**
+ * Seek primitive — by TIME, never through the element's duration: that is
+ * NaN / Infinity until the stream ends, so a duration-based seek was dead
+ * for the whole synthesis (`seekToRatio` used to return early, and the bar
+ * sat at 0). The target is clamped to the buffered range, which is exactly
+ * the seekable range of an open MediaSource (measured 2026-12-04). Moving
+ * off the end of a finished programme is "playing" again — the status names
+ * the phase, not the play/pause state.
+ */
+export function seekToTime(time: number): void {
+  const el = audioEl;
+  if (!el || !Number.isFinite(time)) return;
+  const ceiling = bufferedEndSeconds();
+  if (ceiling <= 0) return;
+  el.currentTime = Math.max(0, Math.min(time, ceiling));
+  if (getNowPlaying()?.status === 'done') setStatus('playing');
+  store().setPlayback({ currentTime: el.currentTime });
+}
+
+/** Seek to a [0,1] ratio of the stream (progress-bar drag). While the
+ *  stream is open the ratio maps onto what is buffered. */
 export function seekToRatio(ratio: number): void {
   const el = audioEl;
-  if (!el || !el.duration || !isFinite(el.duration)) return;
-  const clamped = Math.max(0, Math.min(1, ratio));
-  const targetTime = clamped * el.duration;
-  const bufferedEnd = sourceBuffer && sourceBuffer.buffered.length > 0
-    ? sourceBuffer.buffered.end(sourceBuffer.buffered.length - 1)
-    : Infinity;
-  el.currentTime = Math.min(targetTime, bufferedEnd);
-  store().setPlayback({ currentTime: el.currentTime });
+  if (!el) return;
+  seekToTime(Math.max(0, Math.min(1, ratio)) * (finiteDuration(el) || bufferedEndSeconds()));
+}
+
+/** Jump to a transcript round and play it from its first word. */
+export function seekToRound(index: number): void {
+  const timing = store().roundTimings[index];
+  if (!timing) return;
+  seekToTime(timing.startTime);
+  if (audioEl?.paused) playPromise = audioEl.play().catch(() => {});
+}
+
+/** Skip forward (positive) or back (negative) by a number of seconds. */
+export function skipBy(delta: number): void {
+  seekToTime((audioEl?.currentTime ?? 0) + delta);
+}
+
+/** Advance to the next playback-rate step (cycling) and apply it. */
+export function cyclePodcastRate(): number {
+  const at = (PODCAST_RATE_STEPS as readonly number[]).indexOf(store().rate);
+  const next = PODCAST_RATE_STEPS[(at + 1) % PODCAST_RATE_STEPS.length]!;
+  store().setRate(next);
+  if (audioEl) audioEl.playbackRate = next;
+  return next;
 }
 
 /** Replay from the start (kept buffers — free after generation). */

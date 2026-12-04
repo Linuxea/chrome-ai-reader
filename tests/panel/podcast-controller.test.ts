@@ -85,7 +85,10 @@ const { store, ports } = vi.hoisted(() => {
   return { store, ports };
 });
 
-import { startPodcast, stopPodcast } from '@/panel/lib/podcast-controller';
+import {
+  startPodcast, stopPodcast, seekToTime, seekToRatio, seekToRound, skipBy, cyclePodcastRate,
+  playbackExtent, mainAction, pickCoverEmoji, PODCAST_RATE_STEPS,
+} from '@/panel/lib/podcast-controller';
 import { stopPodcastForTTS, usePodcastStore } from '@/panel/stores/podcast-store';
 import { useTabsStore } from '@/panel/stores/tabs-store';
 import * as core from '@/panel/state';
@@ -124,6 +127,7 @@ class FakeAudio {
   ended = false;
   currentTime = 0;
   duration = NaN;
+  playbackRate = 1;
   src = '';
   private listeners: Record<string, (() => void)[]> = {};
   constructor() { FakeAudio.instances.push(this); }
@@ -364,6 +368,165 @@ describe('podcast-controller — click flow', () => {
     expect(usePodcastStore.getState().nowPlaying?.status).toBe('playing');
     expect(usePodcastStore.getState().hasAudio).toBe(true);
     expect(core.getStateForTab(42)?.isPodcastGenerating).toBe(false);
+  });
+});
+
+describe('podcast-controller — player primitives', () => {
+  beforeEach(async () => {
+    store.session = {}; store.sync = {}; store.local = {};
+    ports.length = 0;
+    FakeMediaSource.instances = [];
+    FakeAudio.instances = [];
+    stopAllTTSMock.mockClear();
+    vi.stubGlobal('MediaSource', FakeMediaSource);
+    vi.stubGlobal('Audio', FakeAudio);
+    (URL as unknown as Record<string, unknown>).createObjectURL = () => 'blob:podcast-test';
+    stopPodcast();
+    usePodcastStore.getState().clearNowPlaying();
+    usePodcastStore.getState().resetPlayback();
+    usePodcastStore.getState().setRate(1);
+    await useTabsStore.getState().init();
+    useTabsStore.getState().setPageContent('一篇足够长的文章内容，用来当播客素材。');
+    useTabsStore.getState().setSelectedText('');
+  });
+
+  const lastAudio = () => FakeAudio.instances[FakeAudio.instances.length - 1]!;
+
+  it('seeking works while the stream is open (no duration) and clamps to the buffered range', async () => {
+    await driveToPlaying();
+    const el = lastAudio();
+    expect(el.duration).toBeNaN(); // the open stream has no total
+
+    seekToTime(30);
+    expect(el.currentTime).toBe(30);
+    expect(usePodcastStore.getState().currentTime).toBe(30);
+    seekToTime(500);
+    expect(el.currentTime).toBe(100); // FakeSourceBuffer's buffered end
+    seekToTime(-5);
+    expect(el.currentTime).toBe(0);
+
+    // The bar's drag: while the stream is open the ratio maps onto what is
+    // buffered. (This used to return early for the whole synthesis.)
+    seekToRatio(0.5);
+    expect(el.currentTime).toBe(50);
+  });
+
+  it('seeking off the end of a finished programme returns the status to "playing"', async () => {
+    await driveToPlaying();
+    const el = lastAudio();
+    el.fire('ended');
+    expect(usePodcastStore.getState().nowPlaying?.status).toBe('done');
+    seekToTime(20);
+    expect(usePodcastStore.getState().nowPlaying?.status).toBe('playing');
+  });
+
+  it('seekToRound starts that round and plays it, even from pause', async () => {
+    await driveToPlaying();
+    const audioPort = portNamed('podcast-audio')!;
+    audioPort.emit({ type: 'round_end', audioDuration: 4 });
+    audioPort.emit({ type: 'round_end', audioDuration: 5, startTime: 4, endTime: 9 });
+    const el = lastAudio();
+    el.pause();
+    expect(usePodcastStore.getState().playing).toBe(false);
+
+    seekToRound(1);
+    expect(el.currentTime).toBe(4);
+    await vi.waitFor(() => expect(usePodcastStore.getState().playing).toBe(true));
+    seekToRound(7); // no such round: nothing happens
+    expect(el.currentTime).toBe(4);
+  });
+
+  it('skipBy clamps at both ends', async () => {
+    await driveToPlaying();
+    seekToTime(10);
+    skipBy(15);
+    expect(lastAudio().currentTime).toBe(25);
+    skipBy(-100);
+    expect(lastAudio().currentTime).toBe(0);
+    skipBy(1e9);
+    expect(lastAudio().currentTime).toBe(100);
+  });
+
+  it('the rate steps on the element, and a new session inherits it', async () => {
+    await driveToPlaying();
+    const el = lastAudio();
+    expect(PODCAST_RATE_STEPS).toEqual([1, 1.25, 1.5, 2]);
+    expect(cyclePodcastRate()).toBe(1.25);
+    expect(el.playbackRate).toBe(1.25);
+    cyclePodcastRate();
+    expect(cyclePodcastRate()).toBe(2);
+    expect(cyclePodcastRate()).toBe(1); // cycles
+    cyclePodcastRate();
+    cyclePodcastRate(); // 1.5 — the listener's choice
+
+    stopPodcast();
+    expect(usePodcastStore.getState().rate).toBe(1.5); // survives the teardown…
+    await driveToPlaying();
+    expect(lastAudio().playbackRate).toBe(1.5); // …and reaches the next element
+  });
+
+  it('the buffered end is mirrored after every append', async () => {
+    await driveToPlaying();
+    expect(usePodcastStore.getState().bufferedEnd).toBe(100);
+    stopPodcast();
+    expect(usePodcastStore.getState().bufferedEnd).toBe(0);
+  });
+
+  it('an audio error after some audio arrived ends that half stream and stays an error when it plays out', async () => {
+    await driveToPlaying();
+    const ms = FakeMediaSource.instances[FakeMediaSource.instances.length - 1]!;
+    portNamed('podcast-audio')!.emit({ type: 'error', error: '合成失败' });
+    expect(usePodcastStore.getState().nowPlaying).toMatchObject({ status: 'error', statusText: '合成失败' });
+    expect(usePodcastStore.getState().hasAudio).toBe(true); // the controls stay
+    await vi.waitFor(() => expect(ms.ended).toBe(true)); // …and the half programme is a complete file
+
+    lastAudio().fire('ended');
+    expect(usePodcastStore.getState().nowPlaying?.status).toBe('error'); // not "done"
+  });
+
+  it('metadata may carry a cover emoji', async () => {
+    await driveToAudioPhase();
+    const meta = portNamed('ai-chat')!;
+    meta.emit({ type: 'chunk', content: '{"title":"节目名","emoji":"🎧 很搭"}' });
+    meta.emit({ type: 'done' });
+    await vi.waitFor(() => expect(usePodcastStore.getState().nowPlaying?.emoji).toBe('🎧'));
+  });
+});
+
+describe('podcast-controller — pure player helpers', () => {
+  it('playbackExtent: the real total once the stream ended, an estimate before', () => {
+    expect(playbackExtent({ duration: 400, bufferedEnd: 100, roundTimings: [], scriptLength: 13 })).toBe(400);
+    // Nothing buffered, nothing synthesized: no basis for an estimate.
+    expect(playbackExtent({ duration: 0, bufferedEnd: 0, roundTimings: [], scriptLength: 13 })).toBe(0);
+    // First round still in flight: its partial length stands in for the mean.
+    expect(playbackExtent({ duration: 0, bufferedEnd: 8, roundTimings: [], scriptLength: 13 })).toBe(104);
+    // Two rounds of 30s → 30 × 13, above what is buffered.
+    const timings = [{ startTime: 0, endTime: 30 }, { startTime: 30, endTime: 60 }];
+    expect(playbackExtent({ duration: 0, bufferedEnd: 61, roundTimings: timings, scriptLength: 13 })).toBe(390);
+    // …but never below the buffer (a long round followed by short ones).
+    expect(playbackExtent({ duration: 0, bufferedEnd: 500, roundTimings: timings, scriptLength: 4 })).toBe(500);
+  });
+
+  it('mainAction: pause while playing, replay only at the very end of a done programme', () => {
+    expect(mainAction({ status: 'playing', playing: true, currentTime: 5, duration: 100 })).toBe('pause');
+    expect(mainAction({ status: 'playing', playing: false, currentTime: 5, duration: 100 })).toBe('play');
+    expect(mainAction({ status: 'done', playing: false, currentTime: 100, duration: 100 })).toBe('replay');
+    expect(mainAction({ status: 'done', playing: false, currentTime: 99.5, duration: 100 })).toBe('replay');
+    // TTS stopped it mid-way: that was a pause, not the end.
+    expect(mainAction({ status: 'done', playing: false, currentTime: 40, duration: 100 })).toBe('play');
+    expect(mainAction({ status: 'error', playing: false, currentTime: 0, duration: 0 })).toBe('play');
+  });
+
+  it('pickCoverEmoji: the first pictograph grapheme only', () => {
+    expect(pickCoverEmoji('🎧')).toBe('🎧');
+    expect(pickCoverEmoji('  🎧 很合适 ')).toBe('🎧');
+    expect(pickCoverEmoji('👩‍🚀 太空')).toBe('👩‍🚀'); // one grapheme (ZWJ sequence)
+    expect(pickCoverEmoji('headphones')).toBeUndefined();
+    expect(pickCoverEmoji('123')).toBeUndefined();
+    expect(pickCoverEmoji('#tag')).toBeUndefined();
+    expect(pickCoverEmoji('')).toBeUndefined();
+    expect(pickCoverEmoji(undefined)).toBeUndefined();
+    expect(pickCoverEmoji({ emoji: '🎧' })).toBeUndefined();
   });
 });
 

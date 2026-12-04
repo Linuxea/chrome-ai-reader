@@ -1326,34 +1326,354 @@
   transform-origin: top left;
 }
 
-/* ===== Podcast ===== */
-/* Progress bar: the fill/thumb positions are inline styles (live ratio);
-   these rules carry the interaction affordances Tailwind can't express. */
+/* ===== Podcast — one player head for every state =====
+   Layout lives in the components (Tailwind). These rules carry what
+   utilities cannot: the theme-derived two-speaker palette, the cover tile
+   (gradient, equaliser, shimmer, glow ring) and their reduced-motion
+   switches. No assets: every colour is a theme token, so all six theme
+   variants work. */
+
+.podcast-ui {
+  /* The host (A) takes the theme's primary; the guest (B) the speaker-B
+     pair every theme defines — it had no consumer before this card. */
+  --pod-a: var(--primary);
+  --pod-a-bg: color-mix(in srgb, var(--primary) 13%, transparent);
+  --pod-b: var(--speaker-b-text);
+  --pod-b-bg: var(--speaker-b-bg);
+}
+.podcast-speaker-a { --speaker: var(--pod-a); --speaker-bg: var(--pod-a-bg); }
+.podcast-speaker-b { --speaker: var(--pod-b); --speaker-bg: var(--pod-b-bg); }
+/* A wash of the theme's colour over the player head — the "stage" the cover
+   and controls sit on; fades into the card. */
+.podcast-head {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--primary) 8%, var(--card-bg)), var(--card-bg) 90%);
+}
+
+/* --- cover tile --- */
+.podcast-cover-wrap { position: relative; display: block; flex-shrink: 0; border-radius: 14px; }
+.podcast-cover-wrap::after {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: 18px;
+  border: 2px solid var(--primary);
+  opacity: 0;
+  pointer-events: none;
+}
+.podcast-cover-wrap.is-playing::after { animation: podcast-breathe 2.6s ease-in-out infinite; }
+.podcast-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 12px;
+  color: var(--user-text);
+  background:
+    radial-gradient(130% 100% at 12% 0%, rgba(255, 255, 255, 0.34), transparent 58%),
+    linear-gradient(140deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 52%, var(--speaker-b-text)) 100%);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  transition: transform 0.25s ease;
+}
+.podcast-cover.is-playing { transform: scale(1.02); }
+.podcast-cover.is-generating {
+  color: var(--text-secondary);
+  background: linear-gradient(110deg, var(--bg-secondary) 30%, color-mix(in srgb, var(--bg-secondary) 40%, var(--card-bg)) 50%, var(--bg-secondary) 70%);
+  background-size: 200% 100%;
+  box-shadow: none;
+  animation: podcast-shimmer 1.5s linear infinite;
+}
+.podcast-cover-emoji {
+  display: grid;
+  place-items: center;
+  width: 1.6em;
+  height: 1.6em;
+  border-radius: 50%;
+  /* A frosted disc under the pictograph: most emoji that work as covers are
+     dark by nature, which vanishes on the gradient's deep end. */
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22), inset 0 0 0 1px rgba(255, 255, 255, 0.55);
+  line-height: 1;
+  transition: transform 0.25s ease;
+}
+.podcast-cover.is-playing .podcast-cover-emoji { transform: translateY(-6%); }
+/* The equaliser: bars on a common baseline. It is the cover's "now playing"
+   badge, and the mini-player's button while the programme is still being
+   made. */
+.podcast-eq {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 2px;
+}
+.podcast-eq i {
+  width: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  transform-origin: bottom;
+  animation: podcast-eq 0.9s ease-in-out infinite;
+}
+.podcast-eq i:nth-child(1) { height: 45%; animation-delay: -0.3s; }
+.podcast-eq i:nth-child(2) { height: 100%; animation-delay: -0.6s; }
+.podcast-eq i:nth-child(3) { height: 62%; animation-delay: -0.15s; }
+.podcast-eq i:nth-child(4) { height: 82%; animation-delay: -0.45s; }
+/* On the cover's bottom-right corner — a SIBLING of the tile, which clips
+   its own overflow. The ring in card colour lifts it off the gradient. */
+.podcast-cover-eq {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  width: 18px;
+  height: 14px;
+  padding: 2px 4px 3px;
+  border-radius: 6px;
+  background: var(--primary);
+  color: var(--user-text);
+  box-shadow: 0 0 0 2px var(--card-bg);
+}
+.podcast-cover-eq i { width: 2px; }
+.podcast-mini-busy {
+  position: absolute;
+  inset: 0;
+  padding-bottom: 8px;
+}
+
+/* --- speaker avatar + dots --- */
+.podcast-avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--speaker-bg);
+  color: var(--speaker);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+.podcast-avatar.is-speaking::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--speaker);
+  animation: podcast-breathe 1.6s ease-in-out infinite;
+}
+.podcast-dot {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--speaker);
+}
+
+/* --- buttons --- */
+.podcast-main-btn {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--primary);
+  color: var(--user-text);
+  box-shadow: 0 6px 14px -5px color-mix(in srgb, var(--primary) 70%, transparent);
+  cursor: pointer;
+  transition: transform 0.12s ease, filter 0.15s ease;
+}
+.podcast-main-btn:not(:disabled):hover { filter: brightness(1.08); }
+.podcast-main-btn:not(:disabled):active { transform: scale(0.94); }
+.podcast-main-btn:disabled { opacity: 0.4; cursor: default; }
+.podcast-ghost-btn {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.podcast-ghost-btn:not(:disabled):hover { background: var(--bg-hover); color: var(--text); }
+.podcast-ghost-btn:disabled { opacity: 0.35; cursor: default; }
+/* Mini-player sizes. */
+.podcast-main-btn.podcast-sm { width: 28px; height: 28px; }
+.podcast-ghost-btn.podcast-sm { width: 28px; height: 28px; }
+/* Still being made: the mini-player's button shows the equaliser instead of
+   an icon. It is inert, but must not look broken (it used to be an empty
+   disc). */
+.podcast-main-btn.is-pending { position: relative; cursor: default; }
+.podcast-main-btn.is-pending:hover { filter: none; }
+.podcast-rate-btn {
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
+}
+.podcast-rate-btn:not(:disabled):hover { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+.podcast-rate-btn:disabled { opacity: 0.4; cursor: default; }
+/* A speed other than 1× is a mode, not a label — say so. */
+.podcast-rate-btn.is-fast { border-color: var(--primary); color: var(--primary); background: var(--primary-light); }
+
+/* --- progress bar: the fill/thumb positions are inline styles (live
+       ratio); these carry the thumb and the drag affordances. --- */
 .podcast-progress {
   -webkit-user-select: none;
   user-select: none;
+  cursor: pointer;
+  touch-action: none;
 }
-.podcast-progress:active {
-  cursor: grabbing;
-}
+.podcast-progress:active { cursor: grabbing; }
 .podcast-progress-thumb {
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
-  transition: transform 0.12s ease;
+  position: absolute;
+  top: 50%;
+  left: 0;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--primary);
+  box-shadow: 0 0 0 3px var(--card-bg);
+  translate: -50% -50%;
+  transition: scale 0.12s ease;
+  pointer-events: none;
 }
-.podcast-progress:active .podcast-progress-thumb {
-  transform: translate(-50%, -50%) scale(1.25);
+.podcast-progress:active .podcast-progress-thumb { scale: 1.2; }
+/* No audio yet: an indeterminate sweep where the bar will be. */
+.podcast-track-busy { position: absolute; inset: 0; overflow: hidden; border-radius: 999px; }
+.podcast-track-busy::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 38%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, var(--primary), transparent);
+  animation: podcast-slide 1.4s ease-in-out infinite;
 }
 
-/* Transcript: thin scrollbar so long dialogues don't crowd the card. */
+/* --- transcript --- */
 .podcast-transcript {
   scrollbar-width: thin;
   overscroll-behavior: contain;
+  /* Soften the row a scrolled list cuts at its top edge. */
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px);
+  mask-image: linear-gradient(to bottom, transparent, #000 14px);
+}
+.podcast-row {
+  position: relative;
+  display: flex;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: default;
+  -webkit-user-select: text;
+  user-select: text;
+  transition: background-color 0.25s ease;
+}
+.podcast-row.is-seekable { cursor: pointer; }
+.podcast-row.is-seekable:not(.is-active):hover { background: var(--hover-overlay); }
+.podcast-row.is-seekable:not(.is-active):hover .podcast-row-text { color: var(--text); }
+.podcast-row.is-active { background: var(--speaker-bg); }
+.podcast-row-name {
+  display: block;
+  margin-bottom: 1px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--speaker);
+}
+.podcast-row-text {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+  transition: color 0.25s ease;
+}
+.podcast-row.is-active .podcast-row-text { color: var(--text); }
+/* The active sentence's own progress: a hairline along the bottom. */
+.podcast-row-progress {
+  position: absolute;
+  left: 9px;
+  bottom: 3px;
+  width: calc(100% - 18px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--speaker);
+  opacity: 0.5;
+  transform: scaleX(var(--p, 0));
+  transform-origin: left;
+}
+.podcast-transcript-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: none;
+  color: var(--text-secondary);
+  font-size: 11px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.podcast-transcript-toggle:hover { background: var(--bg-hover); color: var(--text); }
+.podcast-transcript-toggle svg { transition: transform 0.2s ease; }
+.podcast-transcript-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+
+/* Placeholder while something is still being written. */
+.podcast-skeleton {
+  border-radius: 6px;
+  background: linear-gradient(100deg, var(--bg-secondary) 30%, color-mix(in srgb, var(--bg-secondary) 35%, var(--card-bg)) 50%, var(--bg-secondary) 70%);
+  background-size: 200% 100%;
+  animation: podcast-shimmer 1.5s linear infinite;
 }
 
-/* Mini-player: floats above the chat area edge, never intercepts list scroll. */
-.podcast-mini {
-  pointer-events: auto;
-  z-index: 30;
+@keyframes podcast-eq {
+  0%, 100% { transform: scaleY(0.3); }
+  50% { transform: scaleY(1); }
+}
+@keyframes podcast-breathe {
+  0%, 100% { opacity: 0.4; }
+  50% { opacity: 0; }
+}
+@keyframes podcast-shimmer {
+  from { background-position-x: 150%; }
+  to { background-position-x: -150%; }
+}
+@keyframes podcast-slide {
+  from { transform: translateX(-110%); }
+  to { transform: translateX(370%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .podcast-cover-wrap.is-playing::after,
+  .podcast-eq i,
+  .podcast-avatar.is-speaking::after,
+  .podcast-cover.is-generating,
+  .podcast-skeleton,
+  .podcast-track-busy::after { animation: none; }
+  /* Still says "playing" — without the motion. */
+  .podcast-cover-wrap.is-playing::after { opacity: 0.3; }
+  .podcast-eq i { transform: none; }
+  .podcast-cover, .podcast-cover-emoji, .podcast-row, .podcast-row-text { transition: none; }
 }
 
 /* ===== F17 fullscreen page (side panel ⇄ fullscreen tab, same state) ===== */

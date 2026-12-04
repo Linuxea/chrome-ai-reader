@@ -1,7 +1,7 @@
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 
-const { store } = vi.hoisted(() => {
+const { store, seekToRoundMock, skipByMock, activateTabMock } = vi.hoisted(() => {
   const store = { sync: {}, session: {}, local: {} };
   function createStorageArea(storeKey: string) {
     return {
@@ -53,12 +53,30 @@ const { store } = vi.hoisted(() => {
     windows: { getCurrent: vi.fn(() => Promise.resolve({ id: 1 })) },
   };
   (globalThis as Record<string, unknown>).chrome = chrome;
-  return { store };
+  return {
+    store,
+    seekToRoundMock: vi.fn(),
+    skipByMock: vi.fn(),
+    activateTabMock: vi.fn(() => Promise.resolve(true)),
+  };
 });
+
+// The seek primitives have nothing to act on without a real audio element —
+// what the components test is that the right one is called.
+vi.mock('@/panel/lib/podcast-controller', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/panel/lib/podcast-controller')>()),
+  seekToRound: seekToRoundMock,
+  skipBy: skipByMock,
+}));
+
+vi.mock('@/platform/tabs', async importOriginal => ({
+  ...(await importOriginal<typeof import('@/platform/tabs')>()),
+  activateTab: activateTabMock,
+}));
 
 import { PodcastCard } from '@/panel/components/panels/PodcastCard';
 import { PodcastMiniPlayer } from '@/panel/components/panels/PodcastMiniPlayer';
-import { usePodcastStore, type NowPlaying, type NlpRound } from '@/panel/stores/podcast-store';
+import { usePodcastStore, type NowPlaying, type NlpRound, type RoundTiming } from '@/panel/stores/podcast-store';
 import { useTabsStore } from '@/panel/stores/tabs-store';
 
 const rounds = (n: number): NlpRound[] =>
@@ -67,6 +85,10 @@ const rounds = (n: number): NlpRound[] =>
     text: `第${i + 1}句`,
     speakerLabel: i % 2 === 0 ? 'A' : 'B',
   }));
+
+/** n rounds of 10 s each. */
+const timings = (n: number): RoundTiming[] =>
+  Array.from({ length: n }, (_, i) => ({ startTime: i * 10, endTime: (i + 1) * 10 }));
 
 function seedSession(overrides: Partial<NowPlaying> = {}) {
   usePodcastStore.getState().setNowPlaying({
@@ -79,58 +101,182 @@ function seedSession(overrides: Partial<NowPlaying> = {}) {
   });
 }
 
+/** The mirror as the controller writes it for a buffered, finished programme. */
+function seedPlaying(currentTime = 5, duration = 60, playing = true) {
+  usePodcastStore.getState().setHasAudio(true);
+  usePodcastStore.getState().setPlayback({ playing, currentTime, duration, bufferedEnd: duration });
+}
+
+async function resetAll() {
+  store.session = {}; store.sync = {}; store.local = {};
+  seekToRoundMock.mockClear();
+  skipByMock.mockClear();
+  activateTabMock.mockClear();
+  usePodcastStore.getState().clearNowPlaying();
+  usePodcastStore.getState().resetPlayback();
+  usePodcastStore.getState().setRate(1);
+  await useTabsStore.getState().init();
+}
+
 describe('PodcastCard', () => {
-  beforeEach(async () => {
-    store.session = {}; store.sync = {}; store.local = {};
-    usePodcastStore.getState().clearNowPlaying();
-    usePodcastStore.getState().resetPlayback();
-    await useTabsStore.getState().init();
-  });
+  beforeEach(resetAll);
 
   it('renders nothing without an active session', () => {
     const { container } = render(<PodcastCard />);
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows the generating status on the origin tab', () => {
+  it('while the script is written: the player head is already there, inert, with the status line', () => {
     seedSession({ title: '', script: [], status: 'generating_script' });
-    render(<PodcastCard />);
-    expect(screen.getByText('播客')).toBeTruthy(); // card title
-    expect(screen.getByText('正在生成对话脚本...')).toBeTruthy();
+    const { container } = render(<PodcastCard />);
+    expect(screen.getByRole('region', { name: '播客' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain('正在生成对话脚本...');
+    // One height in every state: the transport exists from the first moment…
+    expect(screen.getByRole('button', { name: '播放' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '后退 15 秒' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '倍速' })).toBeDisabled();
+    // …with an indeterminate bar where the progress will be.
+    expect(container.querySelector('.podcast-track-busy')).toBeTruthy();
+    expect(screen.getByText('0:00')).toBeTruthy();
+    expect(screen.getByText('Origin tab')).toBeTruthy(); // the page title stands in until the episode is named
   });
 
-  it('shows the player row with play/pause title while playing', () => {
-    seedSession();
-    usePodcastStore.getState().setPlayback({ playing: true, currentTime: 5, duration: 60 });
+  it('shows the player with play/pause, the times and the speakers while playing', () => {
+    seedSession({ originTabTitle: '深度报道' });
+    seedPlaying(5, 60);
     render(<PodcastCard />);
-    expect(screen.getByTitle('暂停')).toBeTruthy();
-    expect(screen.getByText(/0:05 \/ 1:00/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '暂停' })).toBeTruthy();
+    expect(screen.getByText('0:05')).toBeTruthy();
+    expect(screen.getByText('-0:55')).toBeTruthy();
+    // The meta line names both roles; the spoken line repeats the speaker's.
+    expect(screen.getAllByText('主持人').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('嘉宾').length).toBeGreaterThan(0);
+    expect(screen.getByText(/来自《深度报道》/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: '下载音频' })).toBeTruthy();
+    const slider = screen.getByRole('slider', { name: '播放进度' });
+    expect(slider.getAttribute('aria-valuemax')).toBe('60');
+    expect(slider.getAttribute('aria-valuenow')).toBe('5');
   });
 
-  it('done status offers replay + download when audio is buffered', () => {
+  it('a finished programme offers replay; one TTS stopped mid-way resumes instead', () => {
     seedSession({ status: 'done' });
-    usePodcastStore.getState().setHasAudio(true);
-    render(<PodcastCard />);
-    expect(screen.getByText('播放完成')).toBeTruthy();
+    seedPlaying(60, 60, false);
+    const { unmount } = render(<PodcastCard />);
     expect(screen.getByRole('button', { name: '重新播放' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '下载音频' })).toBeTruthy();
+    unmount();
+
+    seedSession({ status: 'done' });
+    seedPlaying(20, 60, false);
+    render(<PodcastCard />);
+    expect(screen.getByRole('button', { name: '播放' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '重新播放' })).toBeNull();
   });
 
   it('error status shows the message and a retry button', () => {
-    seedSession({ status: 'error', statusText: '合成失败' });
-    render(<PodcastCard />);
-    expect(screen.getByText('合成失败')).toBeTruthy();
-    expect(screen.getByText('重试')).toBeTruthy();
+    seedSession({ status: 'error', statusText: '合成失败', script: [] });
+    const { container } = render(<PodcastCard />);
+    expect(screen.getByRole('alert').textContent).toContain('合成失败');
+    expect(screen.getByRole('button', { name: '重试' })).toBeTruthy();
+    // Nothing arrived: there is nothing to control.
+    expect(container.querySelector('[role="slider"]')).toBeNull();
   });
 
-  it('transcript collapses past 4 rounds and toggles', () => {
+  it('an error after some audio arrived keeps the transport', () => {
+    seedSession({ status: 'error', statusText: '合成失败' });
+    seedPlaying(12, 60);
+    render(<PodcastCard />);
+    expect(screen.getByRole('alert').textContent).toContain('合成失败');
+    expect(screen.getByRole('button', { name: '暂停' })).toBeTruthy();
+    expect(screen.getByText('0:12')).toBeTruthy();
+  });
+
+  it('collapsed: only the spoken line; expanded: every round, the active one marked', () => {
     seedSession({ script: rounds(6) });
+    seedPlaying(5, 60);
+    usePodcastStore.getState().setRoundTimings(timings(6));
     render(<PodcastCard />);
     expect(screen.getByText('第1句')).toBeTruthy();
     expect(screen.queryByText('第6句')).toBeNull();
-    fireEvent.click(screen.getByText('展开脚本'));
+    const toggle = screen.getByRole('button', { name: '逐字稿 · 6 句' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(toggle);
     expect(screen.getByText('第6句')).toBeTruthy();
-    expect(screen.getByText('收起脚本')).toBeTruthy();
+    expect(screen.getByText('第1句').closest('.podcast-row')?.getAttribute('aria-current')).toBe('true');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('title')).toBe('收起逐字稿');
+
+    fireEvent.click(toggle);
+    expect(screen.queryByText('第6句')).toBeNull();
+  });
+
+  it('clicking a round whose audio is buffered plays it from there; later rounds are inert', () => {
+    seedSession({ script: rounds(6) });
+    seedPlaying(5, 60);
+    usePodcastStore.getState().setRoundTimings(timings(6));
+    usePodcastStore.getState().setPlayback({ bufferedEnd: 25 }); // rounds 1–3 are in
+    render(<PodcastCard />);
+    fireEvent.click(screen.getByRole('button', { name: '逐字稿 · 6 句' }));
+
+    const later = screen.getByText('第5句').closest('button')!;
+    expect(later).toBeDisabled();
+    fireEvent.click(later);
+    expect(seekToRoundMock).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText('第3句').closest('button')!);
+    expect(seekToRoundMock).toHaveBeenCalledTimes(1);
+    expect(seekToRoundMock).toHaveBeenCalledWith(2);
+  });
+
+  it('the rate button steps through the ladder and flags a non-default speed', () => {
+    seedSession();
+    seedPlaying();
+    render(<PodcastCard />);
+    const rate = () => screen.getByRole('button', { name: '倍速' });
+    expect(rate().textContent).toBe('1×');
+    expect(rate().className).not.toContain('is-fast');
+    fireEvent.click(rate());
+    expect(rate().textContent).toBe('1.25×');
+    expect(rate().className).toContain('is-fast');
+    fireEvent.click(rate());
+    expect(usePodcastStore.getState().rate).toBe(1.5);
+  });
+
+  it('the skip buttons and the keyboard seek by time', () => {
+    seedSession();
+    seedPlaying();
+    render(<PodcastCard />);
+    fireEvent.click(screen.getByRole('button', { name: '后退 15 秒' }));
+    expect(skipByMock).toHaveBeenLastCalledWith(-15);
+    fireEvent.click(screen.getByRole('button', { name: '前进 15 秒' }));
+    expect(skipByMock).toHaveBeenLastCalledWith(15);
+    fireEvent.keyDown(screen.getByRole('slider', { name: '播放进度' }), { key: 'ArrowRight' });
+    expect(skipByMock).toHaveBeenLastCalledWith(5);
+  });
+
+  it('while the audio is still being synthesized the status counts the rounds and the bar already moves', () => {
+    seedSession({ script: rounds(4) });
+    usePodcastStore.getState().setHasAudio(true);
+    usePodcastStore.getState().setRoundTimings(timings(1)); // one 10 s round done
+    // No duration yet (the stream is open); 12 s in, 14 s buffered.
+    usePodcastStore.getState().setPlayback({ playing: true, currentTime: 12, bufferedEnd: 14 });
+    const { container } = render(<PodcastCard />);
+    expect(screen.getByRole('status').textContent).toContain('正在合成音频 1/4 段…');
+    // Extent = 10 s × 4 rounds = 40 s → the playhead sits at 30 %.
+    const slider = screen.getByRole('slider', { name: '播放进度' });
+    expect(slider.getAttribute('aria-valuemax')).toBe('40');
+    expect(container.querySelector<HTMLElement>('.podcast-progress-fill')!.style.width).toBe('30%');
+    expect(screen.getByText('-0:28')).toBeTruthy();
+    // The head is the same: audio is there to control.
+    expect(screen.getByRole('button', { name: '暂停' })).toBeTruthy();
+  });
+
+  it('the selection the programme was made from is quoted on the card', () => {
+    seedSession({ sourcePreview: '用户选中的一段文字' });
+    seedPlaying();
+    render(<PodcastCard />);
+    expect(screen.getByText('用户选中的一段文字')).toBeTruthy();
   });
 
   it('renders nothing on a NON-origin tab (background playback)', async () => {
@@ -143,18 +289,13 @@ describe('PodcastCard', () => {
   it('close button clears the session (full stop)', async () => {
     seedSession();
     render(<PodcastCard />);
-    fireEvent.click(screen.getByTitle('关闭'));
+    fireEvent.click(screen.getByRole('button', { name: '关闭' }));
     await vi.waitFor(() => expect(usePodcastStore.getState().nowPlaying).toBeNull());
   });
 });
 
 describe('PodcastMiniPlayer', () => {
-  beforeEach(async () => {
-    store.session = {}; store.sync = {}; store.local = {};
-    usePodcastStore.getState().clearNowPlaying();
-    usePodcastStore.getState().resetPlayback();
-    await useTabsStore.getState().init();
-  });
+  beforeEach(resetAll);
 
   it('renders nothing without a session and on the origin tab', () => {
     const { container } = render(<PodcastMiniPlayer />);
@@ -167,18 +308,39 @@ describe('PodcastMiniPlayer', () => {
 
   it('appears on other tabs with the session title and a close button', async () => {
     seedSession();
+    seedPlaying(5, 60);
     await useTabsStore.getState().switchToTab(7);
     render(<PodcastMiniPlayer />);
+    expect(screen.getByRole('region', { name: '播客' })).toBeTruthy();
     expect(screen.getByText('测试播客')).toBeTruthy();
-    expect(screen.getByTitle('关闭')).toBeTruthy();
+    expect(screen.getByText('-0:55')).toBeTruthy(); // the time left
+    expect(screen.getByRole('button', { name: '暂停' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '关闭' })).toBeTruthy();
   });
 
-  it('shows the generating spinner text while the session generates', async () => {
+  it('its title area goes back to the source tab', async () => {
+    seedSession();
+    await useTabsStore.getState().switchToTab(7);
+    render(<PodcastMiniPlayer />);
+    fireEvent.click(screen.getByTitle('回到源标签页'));
+    expect(activateTabMock).toHaveBeenCalledWith(42);
+  });
+
+  it('a finished programme offers replay in the mini-player too', async () => {
+    seedSession({ status: 'done' });
+    seedPlaying(60, 60, false);
+    await useTabsStore.getState().switchToTab(7);
+    render(<PodcastMiniPlayer />);
+    expect(screen.getByRole('button', { name: '重新播放' })).toBeTruthy();
+  });
+
+  it('shows the generating state while there is no audio yet', async () => {
     seedSession({ title: '', script: [], status: 'generating_audio' });
     await useTabsStore.getState().switchToTab(7);
     render(<PodcastMiniPlayer />);
     expect(screen.getByText('正在生成播客…')).toBeTruthy(); // podcast.miniGenerating
-    expect(screen.getByTitle('播放')).toBeDisabled();
+    expect(screen.getByRole('button', { name: '正在生成播客…' })).toHaveAttribute('aria-disabled', 'true');
+    expect(document.querySelector('.podcast-mini-busy')).toBeTruthy(); // an equaliser, not an empty disc
   });
 
   it('survives further tab switches (window-global)', async () => {

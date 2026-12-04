@@ -53,6 +53,9 @@ export interface NowPlaying {
   title: string;
   /** Short summary from metadata generation; restored with the card. */
   description?: string;
+  /** One pictograph the metadata call picked for the cover (validated by
+   *  `pickCoverEmoji`); absent = the default cover icon. */
+  emoji?: string;
   /** Parsed transcript rounds — the card's transcript source. */
   script: NlpRound[];
   status: PodcastStatus;
@@ -80,20 +83,37 @@ interface PodcastStoreState {
   // Playback mirror (window-global; meaningful only while nowPlaying lives).
   playing: boolean;
   currentTime: number;
+  /**
+   * The audio element's duration — 0 until the stream has ENDED: an open
+   * MediaSource has none (NaN / Infinity), and the API streams the audio
+   * while it synthesizes, so most of a session has no real total. The bar is
+   * drawn against `playbackExtent()` until this becomes positive.
+   */
   duration: number;
+  /** End of the buffered audio in seconds (0 = nothing yet): the seek
+   *  ceiling while the stream is open and the bar's buffered band. */
+  bufferedEnd: number;
   /** Per-round playhead ranges, in script order — drives the transcript highlight. */
   roundTimings: RoundTiming[];
   /** Whether any audio bytes are buffered (replay / download available). */
   hasAudio: boolean;
+  /**
+   * Playback rate, one of the controller's steps. NOT part of the idle
+   *  mirror on purpose: it survives stop / new session (a listener who chose
+   *  1.5× keeps it for the next programme) and is memory-only, so a panel
+   *  reload starts at 1×.
+   */
+  rate: number;
 
   setNowPlaying: (np: NowPlaying) => void;
   /** Patch the current session; no-op when nothing is playing. */
   updateNowPlaying: (patch: Partial<NowPlaying>) => void;
   clearNowPlaying: () => void;
 
-  setPlayback: (p: { playing?: boolean; currentTime?: number; duration?: number }) => void;
+  setPlayback: (p: { playing?: boolean; currentTime?: number; duration?: number; bufferedEnd?: number }) => void;
   setRoundTimings: (timings: RoundTiming[]) => void;
   setHasAudio: (v: boolean) => void;
+  setRate: (rate: number) => void;
   /** Reset the playback mirror to its idle values (stop / new session). */
   resetPlayback: () => void;
 }
@@ -102,6 +122,7 @@ const PLAYBACK_IDLE = {
   playing: false,
   currentTime: 0,
   duration: 0,
+  bufferedEnd: 0,
   roundTimings: [] as RoundTiming[],
   hasAudio: false,
 };
@@ -109,6 +130,7 @@ const PLAYBACK_IDLE = {
 export const usePodcastStore = create<PodcastStoreState>()(set => ({
   nowPlaying: null,
   ...PLAYBACK_IDLE,
+  rate: 1,
 
   setNowPlaying: np => set({ nowPlaying: np }),
 
@@ -122,6 +144,8 @@ export const usePodcastStore = create<PodcastStoreState>()(set => ({
   setRoundTimings: timings => set({ roundTimings: timings }),
 
   setHasAudio: v => set({ hasAudio: v }),
+
+  setRate: rate => set({ rate }),
 
   resetPlayback: () => set({ ...PLAYBACK_IDLE }),
 }));

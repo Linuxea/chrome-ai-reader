@@ -124,29 +124,38 @@ describe('podcast-store — playback mirror', () => {
 
   it('setPlayback / setRoundTimings / setHasAudio update the mirror', () => {
     const s = usePodcastStore.getState();
-    s.setPlayback({ playing: true, currentTime: 12, duration: 340 });
+    s.setPlayback({ playing: true, currentTime: 12, duration: 340, bufferedEnd: 200 });
     s.setRoundTimings([{ startTime: 0, endTime: 5 }, { startTime: 5, endTime: 9 }]);
     s.setHasAudio(true);
     const after = usePodcastStore.getState();
     expect(after.playing).toBe(true);
     expect(after.currentTime).toBe(12);
     expect(after.duration).toBe(340);
+    expect(after.bufferedEnd).toBe(200);
     expect(after.roundTimings).toHaveLength(2);
     expect(after.hasAudio).toBe(true);
   });
 
   it('resetPlayback restores the idle mirror without touching nowPlaying', () => {
     seedSession('done');
-    usePodcastStore.getState().setPlayback({ playing: true, currentTime: 99, duration: 100 });
+    usePodcastStore.getState().setPlayback({ playing: true, currentTime: 99, duration: 100, bufferedEnd: 100 });
     usePodcastStore.getState().setHasAudio(true);
     usePodcastStore.getState().resetPlayback();
     const s = usePodcastStore.getState();
     expect(s.playing).toBe(false);
     expect(s.currentTime).toBe(0);
     expect(s.duration).toBe(0);
+    expect(s.bufferedEnd).toBe(0);
     expect(s.roundTimings).toEqual([]);
     expect(s.hasAudio).toBe(false);
     expect(s.nowPlaying).not.toBeNull();
+  });
+
+  it('the playback rate survives resetPlayback (it is the listener’s, not the session’s)', () => {
+    usePodcastStore.getState().setRate(1.5);
+    usePodcastStore.getState().resetPlayback();
+    expect(usePodcastStore.getState().rate).toBe(1.5);
+    usePodcastStore.getState().setRate(1);
   });
 });
 

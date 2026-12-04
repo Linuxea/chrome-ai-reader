@@ -1,159 +1,263 @@
 /**
- * Podcast card — the F13 podcast surface on the ORIGIN tab: dual-speaker
- * transcript with live highlight, play/pause, progress seeking, replay and
- * download. Rendered purely from podcast-store (the React port of the
- * legacy card DOM + its reattachment tricks): returning to the origin tab
- * simply re-renders it from `nowPlaying` — no rebuild event needed — and
- * switching away keeps the audio playing (other tabs show the mini-player).
+ * Podcast card — the podcast surface on the ORIGIN tab, as a programme
+ * player: one player head (cover, title, transport, progress) that is the
+ * SAME in every state — so the card no longer jumps between "generating",
+ * "playing" and "done" — and the transcript under it (PodcastTranscript).
  *
- * Returns null when there is no session or the active tab is not the
- * origin tab. Mount it below the message list.
+ * Rendered purely from podcast-store: returning to the origin tab re-renders
+ * it from `nowPlaying`, and switching away keeps the audio playing (other
+ * tabs show the mini-player). Returns null when there is no session or the
+ * active tab is not the origin tab. Mounted above the composer.
  */
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import type { JSX, PointerEvent as ReactPointerEvent } from 'react';
 import { motion } from 'motion/react';
-import { Podcast as PodcastIcon, X, Play, Pause, Download, RotateCcw, Loader2 } from 'lucide-react';
+import { AlertCircle, Download, Loader2, Pause, Play, RotateCcw, RotateCw, X } from 'lucide-react';
 import { t } from '@/shared/i18n.js';
 import { formatDuration } from '@/shared/format';
-import { usePodcastStore, isPodcastStatusGenerating, type NowPlaying } from '@/panel/stores/podcast-store';
+import { usePodcastStore, type NowPlaying } from '@/panel/stores/podcast-store';
 import { useTabsStore } from '@/panel/stores/tabs-store';
 import {
-  stopPodcast,
-  handlePlayPause,
-  seekToRatio,
-  replayPodcast,
+  cyclePodcastRate,
   downloadPodcastAudio,
+  handlePlayPause,
+  mainAction,
+  playbackExtent,
   retryPodcast,
   roundIndexAt,
+  seekToRound,
+  seekToTime,
+  skipBy,
+  stopPodcast,
+  replayPodcast,
 } from '@/panel/lib/podcast-controller';
+import { PodcastCover, type CoverState } from './PodcastCover';
+import { PodcastTranscript } from './PodcastTranscript';
 
-/** Rounds shown before the "show transcript" toggle (legacy COLLAPSED_LIMIT). */
-const COLLAPSED_LIMIT = 4;
+/** A −15 s / +15 s button: the rotate icon, with the number inside its arc. */
+function SkipButton({ forward, disabled, onClick }: { forward: boolean; disabled: boolean; onClick: () => void }): JSX.Element {
+  const Icon = forward ? RotateCw : RotateCcw;
+  const label = forward ? t('podcast.forward15') : t('podcast.back15');
+  return (
+    <button
+      type="button"
+      className="podcast-ghost-btn relative"
+      disabled={disabled}
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+    >
+      <Icon size={19} strokeWidth={1.9} />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-1/2 mt-px text-center text-[8px] font-bold leading-none"
+      >
+        15
+      </span>
+    </button>
+  );
+}
 
 export function PodcastCard(): JSX.Element | null {
   const np = usePodcastStore(s => s.nowPlaying);
   const activeTabId = useTabsStore(s => s.activeTabId);
   if (!np || np.originTabId !== activeTabId) return null;
-  return <PodcastCardBody np={np} />;
+  return <PodcastCardBody key={np.originTabId} np={np} />;
 }
 
-function PodcastCardBody({ np }: { np: NowPlaying }) {
+function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
   const playing = usePodcastStore(s => s.playing);
   const currentTime = usePodcastStore(s => s.currentTime);
   const duration = usePodcastStore(s => s.duration);
+  const bufferedEnd = usePodcastStore(s => s.bufferedEnd);
   const roundTimings = usePodcastStore(s => s.roundTimings);
   const hasAudio = usePodcastStore(s => s.hasAudio);
-
+  const rate = usePodcastStore(s => s.rate);
   const [expanded, setExpanded] = useState(false);
-  const activeRoundRef = useRef<HTMLDivElement | null>(null);
   const barRef = useRef<HTMLDivElement | null>(null);
 
-  const generating = isPodcastStatusGenerating(np.status);
-  const activeRound = generating ? -1 : roundIndexAt(currentTime, roundTimings);
+  const scriptPhase = np.status === 'generating_script';
+  const audioPending = np.status === 'generating_audio' && !hasAudio;
+  // The status turns "playing" with the FIRST chunk; the synthesis itself is
+  // only over when the stream ends (a finite duration) — until then, rounds
+  // keep arriving.
+  const synthesizing = hasAudio && duration <= 0 && roundTimings.length < np.script.length;
+  const busy = scriptPhase || audioPending || synthesizing;
+  // Audio to control? (status "playing" implies the element exists.)
+  const showPlayer = hasAudio || np.status === 'playing';
+  // The transport is laid out from the first moment on — disabled and with
+  // an indeterminate bar — so that the head keeps one height in every state.
+  const showTransport = showPlayer || scriptPhase || audioPending;
+  const failed = np.status === 'error';
 
-  // Legacy parity: the transcript auto-expands when the spoken round is
-  // inside the collapsed tail, and the active round scrolls into view.
-  useEffect(() => {
-    if (activeRound >= COLLAPSED_LIMIT && !expanded) setExpanded(true);
-  }, [activeRound, expanded]);
-  useEffect(() => {
-    activeRoundRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-  }, [activeRound]);
+  const activeRound = roundIndexAt(currentTime, roundTimings);
+  const extent = playbackExtent({ duration, bufferedEnd, roundTimings, scriptLength: np.script.length });
+  const played = extent > 0 ? Math.min(1, Math.max(0, currentTime / extent)) : 0;
+  const buffered = extent > 0 ? Math.min(1, bufferedEnd / extent) : 0;
+  const action = mainAction({ status: np.status, playing, currentTime, duration });
+  const remaining = Math.max(0, extent - currentTime);
+  const title = np.title || np.originTabTitle || t('podcast.cardTitle');
+  const coverState: CoverState = scriptPhase || audioPending ? 'generating' : playing ? 'playing' : 'idle';
+  const statusText = scriptPhase
+    ? t('podcast.generatingScript')
+    : np.script.length > 0
+      ? t('podcast.synthesizing', { done: String(roundTimings.length), total: String(np.script.length) })
+      : t('podcast.generatingAudio');
 
-  const ratio = duration > 0 ? Math.max(0, Math.min(1, currentTime / duration)) : 0;
-
-  const seekFromPointer = (e: ReactPointerEvent<HTMLDivElement>) => {
+  const seekFromPointer = (e: ReactPointerEvent<HTMLDivElement>): void => {
     const bar = barRef.current;
-    if (!bar) return;
+    if (!bar || !showPlayer) return;
     const rect = bar.getBoundingClientRect();
     if (rect.width <= 0) return;
-    seekToRatio(Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
+    seekToTime(((e.clientX - rect.left) / rect.width) * extent);
   };
 
-  const visibleRounds = expanded ? np.script : np.script.slice(0, COLLAPSED_LIMIT);
+  const mainLabel = action === 'pause' ? t('podcast.pause') : action === 'replay' ? t('podcast.replay') : t('podcast.play');
+  const speedLabel = t('podcast.speed');
 
   return (
-    <motion.div
-      className="podcast-card flex max-h-[60%] min-h-0 shrink basis-auto flex-col gap-2.5 overflow-y-auto rounded-lg border border-border bg-card p-3 text-sm"
+    <motion.section
+      className="podcast-card podcast-ui mx-3 mb-2 flex max-h-[60%] min-h-0 shrink basis-auto flex-col overflow-hidden rounded-xl border border-border bg-card text-sm"
+      role="region"
+      aria-label={t('podcast.cardTitle')}
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 font-semibold">
-          <PodcastIcon size={15} />
-          {t('podcast.cardTitle')}
-        </span>
-        <button
-          type="button"
-          className="rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
-          title={t('podcast.close')}
-          onClick={() => stopPodcast()}
-        >
-          <X size={14} />
-        </button>
-      </div>
-
-      {np.title && (
-        <div className="flex flex-col gap-0.5">
-          <h3 className="text-[13px] font-semibold leading-snug">{np.title}</h3>
-          {np.description && <p className="text-xs text-muted-foreground">{np.description}</p>}
-        </div>
-      )}
-
-      {np.sourcePreview && (
-        <blockquote className="podcast-quote border-l-2 border-border pl-2 text-xs text-muted-foreground">
-          {np.sourcePreview}
-        </blockquote>
-      )}
-
-      {np.script.length > 0 && (
-        <div className="podcast-transcript flex max-h-44 flex-col gap-1.5 overflow-y-auto pr-1 text-xs leading-relaxed">
-          {visibleRounds.map((round, idx) => (
-            <div
-              key={idx}
-              ref={idx === activeRound ? activeRoundRef : null}
-              className={
-                'flex gap-1.5 rounded px-1.5 py-1 transition-colors ' +
-                (idx === activeRound ? 'bg-muted' : '')
-              }
-            >
-              <span
-                className={
-                  'mt-px h-fit shrink-0 rounded px-1.5 py-px text-[10px] font-semibold ' +
-                  (round.speakerLabel === 'A' ? 'bg-primary/10 text-primary' : 'bg-secondary text-secondary-foreground')
-                }
-              >
-                {round.speakerLabel}
-              </span>
-              <span className="min-w-0 break-words">{round.text}</span>
-            </div>
-          ))}
-          {np.script.length > COLLAPSED_LIMIT && (
-            <button
-              type="button"
-              className="podcast-transcript-toggle self-start text-xs text-primary hover:underline"
-              onClick={() => setExpanded(v => !v)}
-            >
-              {expanded ? t('podcast.showLess') : t('podcast.showMore')}
-            </button>
-          )}
-        </div>
-      )}
-
-      {generating && (
-        <div className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2 size={14} className="animate-spin" />
-          <span>{np.status === 'generating_script' ? t('podcast.generatingScript') : t('podcast.generatingAudio')}</span>
-        </div>
-      )}
-
-      {np.status === 'error' && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-destructive">{np.statusText || t('podcast.error')}</span>
+      {/* --- player head: identical in every state --- */}
+      <div className="podcast-head shrink-0 px-3 pb-2 pt-3">
+        <div className="flex items-center gap-3">
+          <PodcastCover size={48} state={coverState} emoji={np.emoji} />
+          <div className="min-w-0 flex-1">
+            {/* The page title stands in until the metadata call names the episode. */}
+            <h3 className="truncate text-[14px] font-semibold leading-snug text-foreground" title={np.description || undefined}>
+              {title}
+            </h3>
+            <p className="mt-0.5 flex min-w-0 items-center gap-1 truncate text-xs text-muted-foreground">
+              <span className="podcast-dot podcast-speaker-a" />
+              <span className="shrink-0">{t('podcast.host')}</span>
+              <span className="shrink-0 opacity-60">×</span>
+              <span className="podcast-dot podcast-speaker-b" />
+              <span className="shrink-0">{t('podcast.guest')}</span>
+              {np.originTabTitle && (
+                <span className="min-w-0 truncate">· {t('podcast.fromPage', { title: np.originTabTitle })}</span>
+              )}
+            </p>
+          </div>
           <button
             type="button"
-            className="rounded border border-border px-2 py-0.5 transition-colors hover:bg-secondary"
+            className="podcast-ghost-btn -mr-1.5"
+            title={t('podcast.close')}
+            aria-label={t('podcast.close')}
+            onClick={stopPodcast}
+          >
+            <X size={15} />
+          </button>
+        </div>
+
+        {showTransport && (
+          <>
+            <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center">
+              <span />
+              <div className="flex items-center gap-3">
+                <SkipButton forward={false} disabled={!showPlayer} onClick={() => skipBy(-15)} />
+                <button
+                  type="button"
+                  className="podcast-main-btn"
+                  disabled={!showPlayer}
+                  title={mainLabel}
+                  aria-label={mainLabel}
+                  onClick={() => { if (action === 'replay') replayPodcast(); else handlePlayPause(); }}
+                >
+                  {action === 'pause' ? <Pause size={16} fill="currentColor" /> : action === 'replay' ? <RotateCcw size={16} /> : <Play size={16} fill="currentColor" className="ml-0.5" />}
+                </button>
+                <SkipButton forward disabled={!showPlayer} onClick={() => skipBy(15)} />
+              </div>
+              <div className="flex items-center justify-self-end">
+                <button
+                  type="button"
+                  className={`podcast-rate-btn${rate !== 1 ? ' is-fast' : ''}`}
+                  disabled={!showPlayer}
+                  title={speedLabel}
+                  aria-label={speedLabel}
+                  onClick={cyclePodcastRate}
+                >
+                  {rate}×
+                </button>
+                {hasAudio && (
+                  <button
+                    type="button"
+                    className="podcast-ghost-btn"
+                    title={t('podcast.download')}
+                    aria-label={t('podcast.download')}
+                    onClick={downloadPodcastAudio}
+                  >
+                    <Download size={15} />
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div
+              ref={barRef}
+              role="slider"
+              tabIndex={showPlayer ? 0 : -1}
+              aria-label={t('podcast.progress')}
+              aria-valuemin={0}
+              aria-valuemax={Math.round(extent)}
+              aria-valuenow={Math.round(currentTime)}
+              aria-valuetext={showPlayer ? formatDuration(currentTime) : undefined}
+              className="podcast-progress relative mt-1 h-4 w-full select-none"
+              onPointerDown={e => {
+                e.currentTarget.setPointerCapture(e.pointerId);
+                seekFromPointer(e);
+              }}
+              onPointerMove={e => {
+                if (e.buttons > 0) seekFromPointer(e);
+              }}
+              onKeyDown={e => {
+                if (e.key === 'ArrowLeft') { e.preventDefault(); skipBy(-5); }
+                else if (e.key === 'ArrowRight') { e.preventDefault(); skipBy(5); }
+              }}
+            >
+              <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-border" />
+              {showPlayer ? (
+                <>
+                  {buffered > played && (
+                    <div
+                      className="podcast-progress-buffered absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-primary/25"
+                      style={{ width: `${buffered * 100}%` }}
+                    />
+                  )}
+                  <div
+                    className="podcast-progress-fill absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-primary"
+                    style={{ width: `${played * 100}%` }}
+                  />
+                  <div className="podcast-progress-thumb" style={{ left: `${played * 100}%` }} />
+                </>
+              ) : (
+                <div className="podcast-track-busy" />
+              )}
+            </div>
+            <div className="flex items-center justify-between text-[11px] tabular-nums text-muted-foreground">
+              <span>{showPlayer ? formatDuration(currentTime) : '0:00'}</span>
+              <span>{showPlayer ? `-${formatDuration(remaining)}` : ''}</span>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* --- failure: said in place, with the way out --- */}
+      {failed && (
+        <div
+          role="alert"
+          className="mx-3 mb-2 flex shrink-0 items-start gap-2 rounded-lg border border-(--error-border) bg-(--error-bg) px-2.5 py-2 text-xs text-(--error-text)"
+        >
+          <AlertCircle size={14} className="mt-px shrink-0" />
+          <span className="min-w-0 flex-1 break-words">{np.statusText || t('podcast.error')}</span>
+          <button
+            type="button"
+            className="shrink-0 rounded-md border border-current px-2 py-0.5 font-medium transition-colors hover:bg-(--error-text) hover:text-(--card-bg)"
             onClick={() => void retryPodcast()}
           >
             {t('podcast.retry')}
@@ -161,76 +265,29 @@ function PodcastCardBody({ np }: { np: NowPlaying }) {
         </div>
       )}
 
-      {np.status === 'done' && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span>{t('podcast.done')}</span>
-          <button
-            type="button"
-            className="flex items-center gap-1 rounded border border-border px-2 py-0.5 transition-colors hover:bg-secondary"
-            onClick={() => replayPodcast()}
-          >
-            <RotateCcw size={12} />
-            {t('podcast.replay')}
-          </button>
-          {hasAudio && (
-            <button
-              type="button"
-              className="flex items-center gap-1 rounded border border-border px-2 py-0.5 transition-colors hover:bg-secondary"
-              onClick={() => downloadPodcastAudio()}
-            >
-              <Download size={12} />
-              {t('podcast.download')}
-            </button>
-          )}
-        </div>
+      {/* --- the programme itself --- */}
+      {(np.script.length > 0 || scriptPhase) && (
+        <PodcastTranscript
+          script={np.script}
+          activeRound={activeRound}
+          roundTimings={roundTimings}
+          bufferedEnd={bufferedEnd}
+          currentTime={currentTime}
+          playing={playing}
+          drafting={scriptPhase}
+          expanded={expanded}
+          onToggle={() => setExpanded(v => !v)}
+          onSeek={seekToRound}
+          sourcePreview={np.sourcePreview}
+        />
       )}
 
-      {np.status === 'playing' && (
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            className="podcast-play-btn flex size-7 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-85"
-            title={playing ? t('podcast.pause') : t('podcast.play')}
-            onClick={() => handlePlayPause()}
-          >
-            {playing ? <Pause size={13} /> : <Play size={13} />}
-          </button>
-          <div
-            ref={barRef}
-            className="podcast-progress relative h-4 flex-1 cursor-pointer touch-none select-none"
-            onPointerDown={e => {
-              e.currentTarget.setPointerCapture(e.pointerId);
-              seekFromPointer(e);
-            }}
-            onPointerMove={e => {
-              if (e.buttons > 0) seekFromPointer(e);
-            }}
-          >
-            <div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-border" />
-            <div
-              className="podcast-progress-fill absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-primary"
-              style={{ width: `${ratio * 100}%` }}
-            />
-            <div
-              className="podcast-progress-thumb pointer-events-none absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary"
-              style={{ left: `${ratio * 100}%` }}
-            />
-          </div>
-          <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-            {formatDuration(currentTime)} / {formatDuration(duration)}
-          </span>
-          {hasAudio && (
-            <button
-              type="button"
-              className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
-              title={t('podcast.download')}
-              onClick={() => downloadPodcastAudio()}
-            >
-              <Download size={13} />
-            </button>
-          )}
+      {busy && (
+        <div role="status" className="flex shrink-0 items-center gap-2 border-t border-border/70 px-3 py-1.5 text-xs text-muted-foreground">
+          <Loader2 size={13} className="shrink-0 animate-spin text-primary" />
+          <span className="truncate">{statusText}</span>
         </div>
       )}
-    </motion.div>
+    </motion.section>
   );
 }

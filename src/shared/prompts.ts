@@ -301,8 +301,8 @@ const ZH: PromptTable = {
     '如果该段没有值得批注的点，返回 {"annotations": []}。',
   ].join('\n'),
 
-  // Title + description for a generated podcast; the user message is the script.
-  'podcast.meta': 'Generate a captivating title and a short summary description for this podcast conversation. Return ONLY valid JSON with two keys: "title" (string, max 30 chars) and "description" (string, max 100 chars, highlighting the core topic).',
+  // Title + description + cover emoji for a generated podcast; the user message is the script.
+  'podcast.meta': 'Generate a captivating title, a short summary description and a cover emoji for this podcast conversation. Return ONLY valid JSON with three keys: "title" (string, max 30 chars), "description" (string, max 100 chars, highlighting the core topic) and "emoji" (exactly ONE emoji that suits the topic and works as the episode cover — an emoji only, no words, no spaces).',
 
   'podcast.system': [
     '你是一位经验丰富的播客制作人，擅长将复杂内容转化为引人入胜的双人对谈。',
