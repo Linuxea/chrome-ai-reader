@@ -1,7 +1,18 @@
-* {
-  margin: 0;
-  padding: 0;
-  box-sizing: border-box;
+/* The reset lives in Tailwind's `base` layer ON PURPOSE. Unlayered, it beat
+   every Tailwind utility (an unlayered declaration wins over any layer), so
+   `p-*` / `m-*` utilities silently did nothing — found 2026-12-04, when the
+   podcast card's `mx-3` / `px-3` had no effect (the old card's `p-3` never
+   had either, which is why it sat flush against the panel's edges).
+   Tailwind's own preflight resets the same properties in this layer; the
+   later layers (components, utilities) override both. The token blocks
+   further down stay unlayered by design — see tailwind-tokens.css on the
+   radius names. */
+@layer base {
+  * {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
 }
 
 /* Keyboard focus visibility — ring shows only for keyboard users, not mouse. */
