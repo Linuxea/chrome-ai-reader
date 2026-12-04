@@ -1,0 +1,289 @@
+{
+ "captured": "2026-12-04T11:55:21+08:00",
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+ "provenance": "live",
+ "outcome": "terminal",
+ "elapsedMs": 1122,
+ "messages": [
+  {
+   "t": 299,
+   "msg": {
+    "type": "thinking",
+    "content": "We need answer only JSON per schema. Need generate title <=30 chars, description <=100 chars, emoji one. Topic: why sky blue, sunset red, Rayleigh scattering. Need valid JSON. Title Chinese maybe \"天空为什么蓝，晚霞为什么红\" length? Let's count: 天(1)空2为3什4么5蓝6，7晚8霞9为10什11么12红13. <=30. Description <=100 chars highlighting core. Chinese: \"从瑞利散射解释天空呈蓝色、日出日落染红的物理原理\" count ~25. Emoji: 🌅 or 🔵? Cover suits topic sky/sunset, maybe 🌅. Exactly one emoji. Return JSON object keys. Ensure no extra."
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "{\""
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "title"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "\":\""
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "天空"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "为什么"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "蓝"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "，"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "晚"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "霞"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "为什么"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "红"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "\",\""
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "description"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "\":\""
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "用"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "瑞"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "利"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "散射"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "解释"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "天空"
+   }
+  },
+  {
+   "t": 1056,
+   "msg": {
+    "type": "chunk",
+    "content": "呈"
+   }
+  },
+  {
+   "t": 1062,
+   "msg": {
+    "type": "chunk",
+    "content": "蓝色"
+   }
+  },
+  {
+   "t": 1062,
+   "msg": {
+    "type": "chunk",
+    "content": "、"
+   }
+  },
+  {
+   "t": 1072,
+   "msg": {
+    "type": "chunk",
+    "content": "日出"
+   }
+  },
+  {
+   "t": 1072,
+   "msg": {
+    "type": "chunk",
+    "content": "日落"
+   }
+  },
+  {
+   "t": 1072,
+   "msg": {
+    "type": "chunk",
+    "content": "染"
+   }
+  },
+  {
+   "t": 1072,
+   "msg": {
+    "type": "chunk",
+    "content": "红的"
+   }
+  },
+  {
+   "t": 1072,
+   "msg": {
+    "type": "chunk",
+    "content": "物理"
+   }
+  },
+  {
+   "t": 1121,
+   "msg": {
+    "type": "chunk",
+    "content": "原理"
+   }
+  },
+  {
+   "t": 1121,
+   "msg": {
+    "type": "chunk",
+    "content": "\",\""
+   }
+  },
+  {
+   "t": 1122,
+   "msg": {
+    "type": "chunk",
+    "content": "emo"
+   }
+  },
+  {
+   "t": 1122,
+   "msg": {
+    "type": "chunk",
+    "content": "ji"
+   }
+  },
+  {
+   "t": 1122,
+   "msg": {
+    "type": "chunk",
+    "content": "\":\""
+   }
+  },
+  {
+   "t": 1122,
+   "msg": {
+    "type": "chunk",
+    "content": "🌅"
+   }
+  },
+  {
+   "t": 1122,
+   "msg": {
+    "type": "chunk",
+    "content": "\"}"
+   }
+  },
+  {
+   "t": 1122,
+   "msg": {
+    "type": "done",
+    "finishReason": "stop",
+    "usage": {
+     "inputTokens": 270,
+     "outputTokens": 194
+    },
+    "model": "deepseek-flash"
+   }
+  }
+ ],
+ "request": {
+  "type": "chat",
+  "messages": [
+   {
+    "role": "system",
+    "content": "Generate a captivating title, a short summary description and a cover emoji for this podcast conversation. Return ONLY valid JSON with three keys: \"title\" (string, max 30 chars), \"description\" (string, max 100 chars, highlighting the core topic) and \"emoji\" (exactly ONE emoji that suits the topic and works as the episode cover — an emoji only, no words, no spaces)."
+   },
+   {
+    "role": "user",
+    "content": "{\"rounds\":[{\"speaker\":\"A\",\"text\":\"欢迎来到节目。我想先问个日常问题：白天抬头看天，天空为什么是蓝色的？这背后有什么物理道理呢？\"},{\"speaker\":\"B\",\"text\":\"这跟瑞利散射有关。太阳光进入大气层后，会被空气分子向四面八方散射，而波长较短的蓝光，被散射的程度大约是红光的五倍以上。\"},{\"speaker\":\"A\",\"text\":\"原来如此。那我再追问一句：日出日落时，阳光斜穿过更厚的大气层，天边为什么会被染红？这背后是什么道理？\"}]}"
+   }
+  ],
+  "response_format": {
+   "type": "json_object"
+  }
+ }
+}

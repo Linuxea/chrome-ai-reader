@@ -1,0 +1,252 @@
+{
+ "captured": "2026-12-04T11:55:21+08:00",
+ "userAgent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/156.0.0.0 Safari/537.36",
+ "request": {
+  "type": "generate",
+  "nlpTexts": [
+   {
+    "speaker": "zh_male_dayixiansheng_v2_saturn_bigtts",
+    "text": "欢迎来到节目。我想先问个日常问题：白天抬头看天，天空为什么是蓝色的？这背后有什么物理道理呢？"
+   },
+   {
+    "speaker": "zh_female_mizaitongxue_v2_saturn_bigtts",
+    "text": "这跟瑞利散射有关。太阳光进入大气层后，会被空气分子向四面八方散射，而波长较短的蓝光，被散射的程度大约是红光的五倍以上。"
+   },
+   {
+    "speaker": "zh_male_dayixiansheng_v2_saturn_bigtts",
+    "text": "原来如此。那我再追问一句：日出日落时，阳光斜穿过更厚的大气层，天边为什么会被染红？这背后是什么道理？"
+   }
+  ],
+  "audioConfig": {
+   "format": "mp3",
+   "sample_rate": 24000,
+   "speech_rate": 0
+  }
+ },
+ "mp3": "stream.mp3",
+ "bytes": 211968,
+ "events": [
+  {
+   "t": 0,
+   "msg": {
+    "type": "round_start",
+    "idx": 0,
+    "speaker": "zh_male_dayixiansheng_v2_saturn_bigtts"
+   }
+  },
+  {
+   "t": 0,
+   "type": "audio_chunk",
+   "offset": 0,
+   "length": 8192
+  },
+  {
+   "t": 339,
+   "type": "audio_chunk",
+   "offset": 8192,
+   "length": 8192
+  },
+  {
+   "t": 678,
+   "type": "audio_chunk",
+   "offset": 16384,
+   "length": 8192
+  },
+  {
+   "t": 1017,
+   "type": "audio_chunk",
+   "offset": 24576,
+   "length": 8192
+  },
+  {
+   "t": 1356,
+   "type": "audio_chunk",
+   "offset": 32768,
+   "length": 8192
+  },
+  {
+   "t": 1695,
+   "type": "audio_chunk",
+   "offset": 40960,
+   "length": 8192
+  },
+  {
+   "t": 2035,
+   "type": "audio_chunk",
+   "offset": 49152,
+   "length": 8192
+  },
+  {
+   "t": 2374,
+   "type": "audio_chunk",
+   "offset": 57344,
+   "length": 5872
+  },
+  {
+   "t": 2617,
+   "msg": {
+    "type": "round_end",
+    "audioDuration": 10.47,
+    "startTime": 0.0,
+    "endTime": 10.47
+   }
+  },
+  {
+   "t": 2617,
+   "msg": {
+    "type": "round_start",
+    "idx": 1,
+    "speaker": "zh_female_mizaitongxue_v2_saturn_bigtts"
+   }
+  },
+  {
+   "t": 2617,
+   "type": "audio_chunk",
+   "offset": 63216,
+   "length": 8192
+  },
+  {
+   "t": 2957,
+   "type": "audio_chunk",
+   "offset": 71408,
+   "length": 8192
+  },
+  {
+   "t": 3297,
+   "type": "audio_chunk",
+   "offset": 79600,
+   "length": 8192
+  },
+  {
+   "t": 3636,
+   "type": "audio_chunk",
+   "offset": 87792,
+   "length": 8192
+  },
+  {
+   "t": 3976,
+   "type": "audio_chunk",
+   "offset": 95984,
+   "length": 8192
+  },
+  {
+   "t": 4316,
+   "type": "audio_chunk",
+   "offset": 104176,
+   "length": 8192
+  },
+  {
+   "t": 4656,
+   "type": "audio_chunk",
+   "offset": 112368,
+   "length": 8192
+  },
+  {
+   "t": 4995,
+   "type": "audio_chunk",
+   "offset": 120560,
+   "length": 8192
+  },
+  {
+   "t": 5335,
+   "type": "audio_chunk",
+   "offset": 128752,
+   "length": 8192
+  },
+  {
+   "t": 5675,
+   "type": "audio_chunk",
+   "offset": 136944,
+   "length": 6624
+  },
+  {
+   "t": 5950,
+   "msg": {
+    "type": "round_end",
+    "audioDuration": 13.33,
+    "startTime": 10.47,
+    "endTime": 23.8
+   }
+  },
+  {
+   "t": 5950,
+   "msg": {
+    "type": "round_start",
+    "idx": 2,
+    "speaker": "zh_male_dayixiansheng_v2_saturn_bigtts"
+   }
+  },
+  {
+   "t": 5950,
+   "type": "audio_chunk",
+   "offset": 143568,
+   "length": 8192
+  },
+  {
+   "t": 6289,
+   "type": "audio_chunk",
+   "offset": 151760,
+   "length": 8192
+  },
+  {
+   "t": 6629,
+   "type": "audio_chunk",
+   "offset": 159952,
+   "length": 8192
+  },
+  {
+   "t": 6969,
+   "type": "audio_chunk",
+   "offset": 168144,
+   "length": 8192
+  },
+  {
+   "t": 7309,
+   "type": "audio_chunk",
+   "offset": 176336,
+   "length": 8192
+  },
+  {
+   "t": 7649,
+   "type": "audio_chunk",
+   "offset": 184528,
+   "length": 8192
+  },
+  {
+   "t": 7989,
+   "type": "audio_chunk",
+   "offset": 192720,
+   "length": 8192
+  },
+  {
+   "t": 8328,
+   "type": "audio_chunk",
+   "offset": 200912,
+   "length": 8192
+  },
+  {
+   "t": 8668,
+   "type": "audio_chunk",
+   "offset": 209104,
+   "length": 2864
+  },
+  {
+   "t": 8787,
+   "msg": {
+    "type": "round_end",
+    "audioDuration": 11.35,
+    "startTime": 23.8,
+    "endTime": 35.15
+   }
+  },
+  {
+   "t": 8827,
+   "msg": {
+    "type": "done"
+   }
+  }
+ ],
+ "outcome": "stand-in",
+ "elapsedMs": 8827,
+ "provenance": "stand-in"
+}
