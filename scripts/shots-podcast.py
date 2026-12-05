@@ -114,7 +114,7 @@ STATES = {
         {'emoji': '', 'sourcePreview': SELECTION},
         {'playing': False, 'currentTime': 0, 'duration': TOTAL, 'bufferedEnd': TOTAL}, TIMINGS, True, False),
     '07-done': ({}, {'playing': False, 'currentTime': TOTAL, 'duration': TOTAL, 'bufferedEnd': TOTAL}, TIMINGS, True, False),
-    '08-error': ({'title': '', 'script': [], 'status': 'error', 'statusText': '播客鉴权失败，请检查设置里的 API Key 和 Resource ID'}, {}, [], False, False),
+    '08-error': ({'title': '', 'script': [], 'status': 'error', 'statusText': '播客鉴权失败，请检查设置里的 API Key'}, {}, [], False, False),
     '09-error-with-audio': (
         {'status': 'error', 'statusText': '45000001: 合成中断 (reqid 20261204091530A1B2C3)'},
         {'playing': False, 'currentTime': 4 * ROUND_SEC, 'duration': 5 * ROUND_SEC, 'bufferedEnd': 5 * ROUND_SEC},

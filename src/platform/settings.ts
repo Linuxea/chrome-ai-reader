@@ -22,6 +22,8 @@
  * clears that copy, but only once `sync` has accepted the value.
  */
 
+import { PODCAST_DEFAULT_VOICES } from '../shared/podcast-voices';
+
 export interface Settings {
   // Chat provider
   provider: 'openai' | 'anthropic';
@@ -59,8 +61,14 @@ export interface Settings {
   ttsAutoPlay: boolean;
   /** TTS playback rate (one of TTS_SPEED_STEPS), persisted across sessions. */
   ttsSpeed: number;
-  /** Podcast resource id; empty = `volc.service_type.10050` (background/sw-podcast.ts). */
-  podcastResourceId: string;
+  /**
+   * The podcast's two voices — speaker A (the host) and B (the guest), as
+   * `nlp_texts[].speaker`. Empty = that role's default
+   * (`PODCAST_DEFAULT_VOICES`, shared/podcast-voices.ts); the options page
+   * removes the key again when the default is picked.
+   */
+  podcastHostVoice: string;
+  podcastGuestVoice: string;
   /**
    * The "/" quick commands. Unset = none (the options page removes the key
    * for an empty list). The whole list is ONE sync item, so it has to stay
@@ -98,7 +106,8 @@ export const SETTING_DEFAULTS: Partial<Settings> = {
   composerTools: [...COMPOSER_TOOL_IDS],
   ttsAutoPlay: false,
   ttsSpeed: 1,
-  podcastResourceId: 'volc.service_type.10050',
+  podcastHostVoice: PODCAST_DEFAULT_VOICES.host,
+  podcastGuestVoice: PODCAST_DEFAULT_VOICES.guest,
 };
 
 export const isSecret = (key: string): boolean => (SECRET_KEYS as readonly string[]).includes(key);
@@ -229,6 +238,9 @@ export async function removeSettings(keys: readonly string[]): Promise<void> {
  * speech-related now authenticates with the one `speechApiKey`. Cleared from
  * both storage areas by the service worker at startup so nothing lingers —
  * `ttsAccessKey` was a secret, and a stale one must not sit in `local`.
+ * `podcastResourceId` went on 2026-12-05: the vendor fixes that value for
+ * the podcast endpoint, so it is a constant now
+ * (`PODCAST_RESOURCE_ID` in background/sw-podcast.ts), not a setting.
  */
 const REMOVED_SETTING_KEYS = [
   'embeddingEnabled',
@@ -245,6 +257,7 @@ const REMOVED_SETTING_KEYS = [
   'ttsAppId',
   'ttsAccessKey',
   'podcastDirect',
+  'podcastResourceId',
 ];
 
 /** One-time cleanup for retired settings (idempotent; runs at SW startup). */

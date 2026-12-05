@@ -10,18 +10,31 @@ const { store, ports } = vi.hoisted(() => {
       get(keys: unknown, cb?: (r: unknown) => void) {
         const result: Record<string, unknown> = {};
         const keyList = Array.isArray(keys) ? keys : [keys];
-        keyList.forEach(k => { if (store[storeKey][k as string] !== undefined) result[k as string] = store[storeKey][k as string]; });
-        if (cb) { cb(result); return; }
+        keyList.forEach((k) => {
+          if (store[storeKey][k as string] !== undefined) result[k as string] = store[storeKey][k as string];
+        });
+        if (cb) {
+          cb(result);
+          return;
+        }
         return Promise.resolve(result);
       },
       set(items: Record<string, unknown>, cb?: () => void) {
-        Object.entries(items).forEach(([k, v]) => { store[storeKey][k] = v; });
-        if (cb) { cb(); return; }
+        Object.entries(items).forEach(([k, v]) => {
+          store[storeKey][k] = v;
+        });
+        if (cb) {
+          cb();
+          return;
+        }
         return Promise.resolve();
       },
       remove(keys: unknown, cb?: () => void) {
-        (Array.isArray(keys) ? keys : [keys]).forEach(k => delete store[storeKey][k as string]);
-        if (cb) { cb(); return; }
+        (Array.isArray(keys) ? keys : [keys]).forEach((k) => delete store[storeKey][k as string]);
+        if (cb) {
+          cb();
+          return;
+        }
         return Promise.resolve();
       },
     };
@@ -47,15 +60,25 @@ const { store, ports } = vi.hoisted(() => {
       name,
       postMessage,
       disconnect,
-      emit: msg => messageListeners.forEach(cb => cb(msg)),
-      fireDisconnect: () => disconnectListeners.forEach(cb => cb()),
+      emit: (msg) => messageListeners.forEach((cb) => cb(msg)),
+      fireDisconnect: () => disconnectListeners.forEach((cb) => cb()),
     });
     return {
       name,
       postMessage,
       disconnect,
-      onMessage: { addListener: (cb: (m: unknown) => void) => { messageListeners.push(cb); }, removeListener: vi.fn() },
-      onDisconnect: { addListener: (cb: () => void) => { disconnectListeners.push(cb); }, removeListener: vi.fn() },
+      onMessage: {
+        addListener: (cb: (m: unknown) => void) => {
+          messageListeners.push(cb);
+        },
+        removeListener: vi.fn(),
+      },
+      onDisconnect: {
+        addListener: (cb: () => void) => {
+          disconnectListeners.push(cb);
+        },
+        removeListener: vi.fn(),
+      },
     } as unknown as chrome.runtime.Port;
   });
 
@@ -86,8 +109,17 @@ const { store, ports } = vi.hoisted(() => {
 });
 
 import {
-  startPodcast, stopPodcast, seekToTime, seekToRatio, seekToRound, skipBy, cyclePodcastRate,
-  playbackExtent, mainAction, pickCoverEmoji, PODCAST_RATE_STEPS,
+  startPodcast,
+  stopPodcast,
+  seekToTime,
+  seekToRatio,
+  seekToRound,
+  skipBy,
+  cyclePodcastRate,
+  playbackExtent,
+  mainAction,
+  pickCoverEmoji,
+  PODCAST_RATE_STEPS,
 } from '@/panel/lib/podcast-controller';
 import { stopPodcastForTTS, usePodcastStore } from '@/panel/stores/podcast-store';
 import { useTabsStore } from '@/panel/stores/tabs-store';
@@ -100,9 +132,17 @@ class FakeSourceBuffer {
   updating = false;
   buffered = { length: 1, end: () => 100 };
   private listeners: Record<string, (() => void)[]> = {};
-  addEventListener(ev: string, cb: () => void) { (this.listeners[ev] ??= []).push(cb); }
-  appendBuffer(chunk: ArrayBuffer) { this.updating = true; this.received.push(chunk); }
-  fire(ev: string) { this.updating = false; (this.listeners[ev] ?? []).forEach(cb => cb()); }
+  addEventListener(ev: string, cb: () => void) {
+    (this.listeners[ev] ??= []).push(cb);
+  }
+  appendBuffer(chunk: ArrayBuffer) {
+    this.updating = true;
+    this.received.push(chunk);
+  }
+  fire(ev: string) {
+    this.updating = false;
+    (this.listeners[ev] ?? []).forEach((cb) => cb());
+  }
 }
 
 class FakeMediaSource {
@@ -115,10 +155,20 @@ class FakeMediaSource {
     FakeMediaSource.instances.push(this);
     void Promise.resolve().then(() => this.fire('sourceopen'));
   }
-  addSourceBuffer() { const sb = new FakeSourceBuffer(); this.sourceBuffers.push(sb); return sb; }
-  endOfStream() { this.ended = true; }
-  addEventListener(ev: string, cb: () => void) { (this.listeners[ev] ??= []).push(cb); }
-  fire(ev: string) { (this.listeners[ev] ?? []).forEach(cb => cb()); }
+  addSourceBuffer() {
+    const sb = new FakeSourceBuffer();
+    this.sourceBuffers.push(sb);
+    return sb;
+  }
+  endOfStream() {
+    this.ended = true;
+  }
+  addEventListener(ev: string, cb: () => void) {
+    (this.listeners[ev] ??= []).push(cb);
+  }
+  fire(ev: string) {
+    (this.listeners[ev] ?? []).forEach((cb) => cb());
+  }
 }
 
 class FakeAudio {
@@ -130,31 +180,46 @@ class FakeAudio {
   playbackRate = 1;
   src = '';
   private listeners: Record<string, (() => void)[]> = {};
-  constructor() { FakeAudio.instances.push(this); }
-  addEventListener(ev: string, cb: () => void) { (this.listeners[ev] ??= []).push(cb); }
+  constructor() {
+    FakeAudio.instances.push(this);
+  }
+  addEventListener(ev: string, cb: () => void) {
+    (this.listeners[ev] ??= []).push(cb);
+  }
   fire(ev: string) {
     if (ev === 'play') this.paused = false;
     if (ev === 'pause') this.paused = true;
     if (ev === 'ended') this.ended = true;
-    (this.listeners[ev] ?? []).forEach(cb => cb());
+    (this.listeners[ev] ?? []).forEach((cb) => cb());
   }
-  play() { return Promise.resolve().then(() => { if (!this.ended) this.fire('play'); }); }
-  pause() { if (!this.paused) this.fire('pause'); }
+  play() {
+    return Promise.resolve().then(() => {
+      if (!this.ended) this.fire('play');
+    });
+  }
+  pause() {
+    if (!this.paused) this.fire('pause');
+  }
 }
 
-const portNamed = (name: string) => [...ports].reverse().find(p => p.name === name);
-const portsNamed = (name: string) => ports.filter(p => p.name === name);
+const portNamed = (name: string) => [...ports].reverse().find((p) => p.name === name);
+const portsNamed = (name: string) => ports.filter((p) => p.name === name);
 
 const SCRIPT = '```json\n{"rounds":[{"speaker":"A","text":"开场白"},{"speaker":"B","text":"接话"}]}```';
 
 /** Drive the click flow through script generation into the audio phase. */
 async function driveToAudioPhase(): Promise<void> {
+  // Only THIS session's ports: startPodcast reads the voice settings before
+  // it opens the script port, so "the last port with that name" is still the
+  // previous session's for a few ticks — a script emitted there is lost.
+  const opened = ports.length;
+  const sessionPort = (name: string) => ports.slice(opened).find((port) => port.name === name);
   const p = startPodcast();
-  await vi.waitFor(() => expect(portNamed('podcast-llm')).toBeTruthy());
-  portNamed('podcast-llm')!.emit({ type: 'chunk', content: SCRIPT });
-  portNamed('podcast-llm')!.emit({ type: 'done' });
+  await vi.waitFor(() => expect(sessionPort('podcast-llm')).toBeTruthy());
+  sessionPort('podcast-llm')!.emit({ type: 'chunk', content: SCRIPT });
+  sessionPort('podcast-llm')!.emit({ type: 'done' });
   await p;
-  await vi.waitFor(() => expect(portNamed('podcast-audio')).toBeTruthy());
+  await vi.waitFor(() => expect(sessionPort('podcast-audio')).toBeTruthy());
 }
 
 /** Drive further: first chunk appended and status 'playing'. */
@@ -170,7 +235,9 @@ async function driveToPlaying(): Promise<void> {
 
 describe('podcast-controller — click flow', () => {
   beforeEach(async () => {
-    store.session = {}; store.sync = {}; store.local = {};
+    store.session = {};
+    store.sync = {};
+    store.local = {};
     ports.length = 0;
     FakeMediaSource.instances = [];
     FakeAudio.instances = [];
@@ -186,6 +253,38 @@ describe('podcast-controller — click flow', () => {
     useTabsStore.getState().setSelectedText('');
   });
 
+  it('the configured voices speak: A is the host, B the guest, one voice for both is undone', async () => {
+    const DEFAULT_HOST = 'zh_male_dayixiansheng_v2_saturn_bigtts';
+    const DEFAULT_GUEST = 'zh_female_mizaitongxue_v2_saturn_bigtts';
+    const speakersOf = () =>
+      (portNamed('podcast-audio')!.postMessage.mock.calls[0]![0] as { nlpTexts: { speaker: string }[] }).nlpTexts.map(
+        (line) => line.speaker
+      );
+
+    store.sync.podcastHostVoice = 'zh_male_liufei_v2_saturn_bigtts';
+    store.sync.podcastGuestVoice = 'zh_male_xiaolei_v2_saturn_bigtts';
+    await driveToAudioPhase();
+    expect(speakersOf()).toEqual(['zh_male_liufei_v2_saturn_bigtts', 'zh_male_xiaolei_v2_saturn_bigtts']);
+
+    // Nothing stored → the defaults.
+    stopPodcast();
+    store.sync = {};
+    await driveToAudioPhase();
+    expect(speakersOf()).toEqual([DEFAULT_HOST, DEFAULT_GUEST]);
+
+    // The same id for both roles → the guest keeps her default (resolvePodcastVoices).
+    stopPodcast();
+    store.sync = {
+      podcastHostVoice: 'zh_male_liufei_v2_saturn_bigtts',
+      podcastGuestVoice: 'zh_male_liufei_v2_saturn_bigtts',
+    };
+    await driveToAudioPhase();
+    expect(speakersOf()).toEqual(['zh_male_liufei_v2_saturn_bigtts', DEFAULT_GUEST]);
+
+    // The transcript still knows who is who: the labels are the script's, not the voices'.
+    expect(usePodcastStore.getState().nowPlaying?.script.map((round) => round.speakerLabel)).toEqual(['A', 'B']);
+  });
+
   it('script → parse → audio: full happy path, ordered bytes, flag lifecycle', async () => {
     const p = startPodcast();
     await vi.waitFor(() => expect(portNamed('podcast-llm')).toBeTruthy());
@@ -193,10 +292,12 @@ describe('podcast-controller — click flow', () => {
     // Starting a podcast claims the audio resource from TTS.
     expect(stopAllTTSMock).toHaveBeenCalled();
     // The request carries the zh podcast system prompt + page text.
-    expect(portNamed('podcast-llm')!.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'generate',
-      text: '一篇足够长的文章内容，用来当播客素材。',
-    }));
+    expect(portNamed('podcast-llm')!.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'generate',
+        text: '一篇足够长的文章内容，用来当播客素材。',
+      })
+    );
 
     expect(usePodcastStore.getState().nowPlaying).toMatchObject({
       originTabId: 42,
@@ -211,15 +312,17 @@ describe('podcast-controller — click flow', () => {
 
     const np = usePodcastStore.getState().nowPlaying;
     expect(np).toMatchObject({ status: 'generating_audio' });
-    expect(np?.script.map(r => r.speakerLabel)).toEqual(['A', 'B']);
+    expect(np?.script.map((r) => r.speakerLabel)).toEqual(['A', 'B']);
     expect(core.getStateForTab(42)?.isPodcastGenerating).toBe(true);
 
     // Audio phase: chunks in order into the MSE source buffer.
     const audioPort = portNamed('podcast-audio')!;
-    expect(audioPort.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'generate',
-      audioConfig: { format: 'mp3', sample_rate: 24000, speech_rate: 0 },
-    }));
+    expect(audioPort.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'generate',
+        audioConfig: { format: 'mp3', sample_rate: 24000, speech_rate: 0 },
+      })
+    );
 
     audioPort.emit({ type: 'audio_chunk', data: btoa('chunk-one') });
     await vi.waitFor(() => expect(usePodcastStore.getState().nowPlaying?.status).toBe('playing'));
@@ -263,9 +366,11 @@ describe('podcast-controller — click flow', () => {
     useTabsStore.getState().setSelectedText('用户选中的一段文字，足够生成播客。');
     const p = startPodcast();
     await vi.waitFor(() => expect(portNamed('podcast-llm')).toBeTruthy());
-    expect(portNamed('podcast-llm')!.postMessage).toHaveBeenCalledWith(expect.objectContaining({
-      text: '用户选中的一段文字，足够生成播客。',
-    }));
+    expect(portNamed('podcast-llm')!.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        text: '用户选中的一段文字，足够生成播客。',
+      })
+    );
     expect(usePodcastStore.getState().nowPlaying?.sourcePreview).toContain('用户选中的一段文字');
     portNamed('podcast-llm')!.emit({ type: 'done' }); // empty script → parse error path
     await p;
@@ -277,7 +382,7 @@ describe('podcast-controller — click flow', () => {
     // reaches the no-content guard without touching extraction.
     useTabsStore.getState().setPageContent('   ');
     await startPodcast();
-    expect(ports.filter(p => p.name === 'podcast-llm')).toHaveLength(0);
+    expect(ports.filter((p) => p.name === 'podcast-llm')).toHaveLength(0);
     expect(usePodcastStore.getState().nowPlaying).toBeNull();
     expect(core.getStateForTab(42)?.isPodcastGenerating).toBe(false);
   });
@@ -373,7 +478,9 @@ describe('podcast-controller — click flow', () => {
 
 describe('podcast-controller — player primitives', () => {
   beforeEach(async () => {
-    store.session = {}; store.sync = {}; store.local = {};
+    store.session = {};
+    store.sync = {};
+    store.local = {};
     ports.length = 0;
     FakeMediaSource.instances = [];
     FakeAudio.instances = [];
@@ -501,7 +608,10 @@ describe('podcast-controller — pure player helpers', () => {
     // First round still in flight: its partial length stands in for the mean.
     expect(playbackExtent({ duration: 0, bufferedEnd: 8, roundTimings: [], scriptLength: 13 })).toBe(104);
     // Two rounds of 30s → 30 × 13, above what is buffered.
-    const timings = [{ startTime: 0, endTime: 30 }, { startTime: 30, endTime: 60 }];
+    const timings = [
+      { startTime: 0, endTime: 30 },
+      { startTime: 30, endTime: 60 },
+    ];
     expect(playbackExtent({ duration: 0, bufferedEnd: 61, roundTimings: timings, scriptLength: 13 })).toBe(390);
     // …but never below the buffer (a long round followed by short ones).
     expect(playbackExtent({ duration: 0, bufferedEnd: 500, roundTimings: timings, scriptLength: 4 })).toBe(500);
@@ -532,7 +642,9 @@ describe('podcast-controller — pure player helpers', () => {
 
 describe('podcast-controller — TTS mutual exclusion', () => {
   beforeEach(async () => {
-    store.session = {}; store.sync = {}; store.local = {};
+    store.session = {};
+    store.sync = {};
+    store.local = {};
     ports.length = 0;
     FakeMediaSource.instances = [];
     FakeAudio.instances = [];

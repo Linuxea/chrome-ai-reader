@@ -12,6 +12,7 @@ vi.stubGlobal('chrome', chrome);
 
 import { useSettingsStore } from '@/options/settings-store';
 import { COMPOSER_TOOL_IDS } from '@/platform/settings';
+import { PODCAST_DEFAULT_VOICES } from '@/shared/podcast-voices';
 
 const clearStorage = () => {
   for (const area of ['sync', 'local', 'session'] as const) {
@@ -67,6 +68,15 @@ describe('settings-store load()', () => {
     expect(s.composerTools).toEqual(['upload']);
   });
 
+  it('shows the stored podcast voices as-is — a custom id included, blanks staying blank', async () => {
+    store.sync.podcastHostVoice = 'S_my_clone';
+
+    await useSettingsStore.getState().load();
+
+    expect(useSettingsStore.getState().podcastHostVoice).toBe('S_my_clone');
+    expect(useSettingsStore.getState().podcastGuestVoice).toBe(''); // nothing stored → nothing shown
+  });
+
   it('sweeps retired keys once per load (legacy save-button behavior)', async () => {
     store.sync.visionEnabled = true;
     store.sync.ocrApiKey = 'x'; // non-secret retired keys lived in sync
@@ -112,6 +122,16 @@ describe('settings-store immediate writes (toggles / selects)', () => {
   it('setComposerTools writes on change (empty array is valid)', async () => {
     useSettingsStore.getState().setComposerTools([]);
     await vi.waitFor(() => expect(store.sync.composerTools).toEqual([]));
+  });
+
+  it('setPodcastVoice writes a picked voice at once, and removes the key for the default voice', async () => {
+    useSettingsStore.getState().setPodcastVoice('podcastHostVoice', ' zh_male_liufei_v2_saturn_bigtts ');
+    expect(useSettingsStore.getState().podcastHostVoice).toBe('zh_male_liufei_v2_saturn_bigtts'); // trimmed
+    await vi.waitFor(() => expect(store.sync.podcastHostVoice).toBe('zh_male_liufei_v2_saturn_bigtts'));
+
+    useSettingsStore.getState().setPodcastVoice('podcastHostVoice', PODCAST_DEFAULT_VOICES.host);
+    await vi.waitFor(() => expect(store.sync.podcastHostVoice).toBeUndefined());
+    expect(useSettingsStore.getState().podcastHostVoice).toBe(PODCAST_DEFAULT_VOICES.host); // shown as selected
   });
 
   it('a failed write surfaces as an error status', async () => {
@@ -187,6 +207,28 @@ describe('settings-store debounced text persist', () => {
     useSettingsStore.getState().setText('apiKey', '');
     await vi.advanceTimersByTimeAsync(500);
     expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it('a voice picked from the list cancels the custom-id field’s pending persist', async () => {
+    // The custom field types into the same setting, debounced; a pick from the
+    // list right after must not be overwritten when that debounce fires.
+    useSettingsStore.getState().setText('podcastGuestVoice', 'S_partial');
+    useSettingsStore.getState().setPodcastVoice('podcastGuestVoice', 'zh_female_zhixingnv_uranus_bigtts');
+
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(store.sync.podcastGuestVoice).toBe('zh_female_zhixingnv_uranus_bigtts');
+    expect(useSettingsStore.getState().podcastGuestVoice).toBe('zh_female_zhixingnv_uranus_bigtts');
+  });
+
+  it('a typed custom voice id persists like any text field: trimmed, and removed when emptied', async () => {
+    useSettingsStore.getState().setText('podcastHostVoice', ' S_my_clone ');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(store.sync.podcastHostVoice).toBe('S_my_clone');
+
+    useSettingsStore.getState().setText('podcastHostVoice', '');
+    useSettingsStore.getState().blurText('podcastHostVoice');
+    expect(store.sync.podcastHostVoice).toBeUndefined();
   });
 });
 

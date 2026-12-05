@@ -1,8 +1,8 @@
 /**
  * TTS section — 豆包语音合成 3.0: the API Key, the voice, the autoplay toggle
  * and the segment audio cache (IndexedDB, shared with the panel's player and
- * downloads). The podcast's credentials are separate (PodcastSection): its API
- * still authenticates the old-console way.
+ * downloads). The podcast shares that API Key (PodcastSection: the two host
+ * voices — which are NOT these 3.0 voices, the podcast endpoint refuses them).
  */
 import { useCallback, useEffect, useState } from 'react';
 import { t } from '@/shared/i18n.js';

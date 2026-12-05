@@ -77,7 +77,14 @@ export function createChromeMock(overrides = {}) {
       },
       remove(keys, cb) {
         const keyList = Array.isArray(keys) ? keys : [keys];
-        keyList.forEach(k => delete store[storeKey][k]);
+        // Chrome reports every key that actually went — with `newValue:
+        // undefined` (the options page's mirror turns that into an empty field).
+        const changes = {};
+        keyList.forEach(k => {
+          if (store[storeKey][k] !== undefined) changes[k] = { oldValue: store[storeKey][k], newValue: undefined };
+          delete store[storeKey][k];
+        });
+        if (Object.keys(changes).length > 0) storageListeners[storeKey].forEach(fn => fn(changes, storeKey));
         if (cb) {
           cb();
           return;

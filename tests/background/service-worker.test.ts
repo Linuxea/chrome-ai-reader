@@ -12,21 +12,26 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 
 // --- vi.hoisted: set up chrome mock BEFORE service-worker import ---
 // service-worker.ts calls chrome.action.onClicked.addListener etc. at top level.
-const {
-  onConnectListener,
-  onMessageListener,
-  onClickedListener,
-  chromeSendMessage,
-} = vi.hoisted(() => {
-  let _onConnect: ((port: { name: string; onMessage: { addListener: (fn: (...args: unknown[]) => void) => void } }) => void) | null = null;
-  let _onMessage: ((msg: Record<string, unknown>, sender: { tab?: { id?: number } }, sendResponse: (r?: unknown) => void) => unknown | true) | null = null;
+const { onConnectListener, onMessageListener, onClickedListener, chromeSendMessage } = vi.hoisted(() => {
+  let _onConnect:
+    | ((port: { name: string; onMessage: { addListener: (fn: (...args: unknown[]) => void) => void } }) => void)
+    | null = null;
+  let _onMessage:
+    | ((
+        msg: Record<string, unknown>,
+        sender: { tab?: { id?: number } },
+        sendResponse: (r?: unknown) => void
+      ) => unknown | true)
+    | null = null;
   let _onClicked: ((tab: { id?: number }) => void) | null = null;
   const _sendMessage = vi.fn(() => Promise.resolve());
 
   globalThis.chrome = {
     action: {
       onClicked: {
-        addListener: vi.fn((fn: (tab: { id?: number }) => void) => { _onClicked = fn; }),
+        addListener: vi.fn((fn: (tab: { id?: number }) => void) => {
+          _onClicked = fn;
+        }),
       },
     },
     sidePanel: {
@@ -35,10 +40,14 @@ const {
     runtime: {
       id: 'test-ext',
       onConnect: {
-        addListener: vi.fn((fn: typeof _onConnect) => { _onConnect = fn; }),
+        addListener: vi.fn((fn: typeof _onConnect) => {
+          _onConnect = fn;
+        }),
       },
       onMessage: {
-        addListener: vi.fn((fn: typeof _onMessage) => { _onMessage = fn; }),
+        addListener: vi.fn((fn: typeof _onMessage) => {
+          _onMessage = fn;
+        }),
       },
       // service-worker forwards selectionChanged via runtime.sendMessage
       sendMessage: _sendMessage,
@@ -64,7 +73,9 @@ vi.mock('../../src/platform/settings.js', () => ({
   DEFAULT_ANTHROPIC_API_BASE: 'https://api.anthropic.com',
 }));
 vi.mock('../../src/background/sw-menus.js', () => ({
-  setupContextMenus: vi.fn(), onMenuClicked: vi.fn(), onCommand: vi.fn(),
+  setupContextMenus: vi.fn(),
+  onMenuClicked: vi.fn(),
+  onCommand: vi.fn(),
 }));
 
 // --- Mock all handler modules so we can verify routing ---
@@ -72,12 +83,12 @@ vi.mock('../../src/background/sw-openai.js', () => ({
   callOpenAI: vi.fn(),
   callSuggestQuestions: vi.fn(),
 }));
-vi.mock('../../src/background/sw-podcast.js', () => ({ callPodcast: vi.fn() }));
+vi.mock('../../src/background/sw-podcast.js', () => ({ callPodcast: vi.fn(), previewPodcast: vi.fn() }));
 
 // --- Import after mocks are set up ---
 import '../../src/background/service-worker.js';
 import { callOpenAI, callSuggestQuestions } from '../../src/background/sw-openai.js';
-import { callPodcast } from '../../src/background/sw-podcast.js';
+import { callPodcast, previewPodcast } from '../../src/background/sw-podcast.js';
 
 // Senders as chrome reports them: our side panel, and our content script in a page.
 const EXT_SENDER = { id: 'test-ext', url: 'chrome-extension://test-ext/src/side_panel/index.html' };
@@ -97,7 +108,7 @@ function createMockPortForRoute(name: string, sender: Record<string, unknown> = 
     onDisconnect: { addListener: vi.fn() },
     /** Test-only: simulate the SW receiving a message on this port */
     _receiveMessage(msg: Record<string, unknown>) {
-      messageListeners.forEach(fn => fn(msg));
+      messageListeners.forEach((fn) => fn(msg));
     },
   };
 }
@@ -134,7 +145,7 @@ describe('background/service-worker', () => {
       expect(callOpenAI).toHaveBeenCalledWith(
         messages,
         expect.objectContaining({ name: 'ai-chat' }),
-        expect.objectContaining({ response_format: undefined }),
+        expect.objectContaining({ response_format: undefined })
       );
     });
 
@@ -146,11 +157,7 @@ describe('background/service-worker', () => {
       port._receiveMessage({ type: 'chat', messages: [], response_format });
 
       await vi.waitFor(() => expect(callOpenAI).toHaveBeenCalled());
-      expect(callOpenAI).toHaveBeenCalledWith(
-        [],
-        expect.anything(),
-        expect.objectContaining({ response_format }),
-      );
+      expect(callOpenAI).toHaveBeenCalledWith([], expect.anything(), expect.objectContaining({ response_format }));
     });
 
     it('passes webSearch (F15) to callOpenAI, and leaves it off when the panel does not ask', async () => {
@@ -163,7 +170,7 @@ describe('background/service-worker', () => {
       expect(callOpenAI).toHaveBeenLastCalledWith(
         messages,
         expect.objectContaining({ name: 'ai-chat' }),
-        expect.objectContaining({ webSearch: true }),
+        expect.objectContaining({ webSearch: true })
       );
 
       port._receiveMessage({ type: 'chat', messages });
@@ -171,7 +178,7 @@ describe('background/service-worker', () => {
       expect(callOpenAI).toHaveBeenLastCalledWith(
         messages,
         expect.anything(),
-        expect.objectContaining({ webSearch: undefined }),
+        expect.objectContaining({ webSearch: undefined })
       );
     });
 
@@ -195,7 +202,7 @@ describe('background/service-worker', () => {
       await vi.waitFor(() => expect(callSuggestQuestions).toHaveBeenCalled());
       expect(callSuggestQuestions).toHaveBeenCalledWith(
         messages,
-        expect.objectContaining({ name: 'suggest-questions' }),
+        expect.objectContaining({ name: 'suggest-questions' })
       );
     });
 
@@ -208,7 +215,7 @@ describe('background/service-worker', () => {
       expect(callOpenAI).toHaveBeenCalledWith(
         [{ role: 'user', content: 'sys\n\ncontent' }],
         expect.objectContaining({ name: 'podcast-llm' }),
-        expect.objectContaining({ response_format: { type: 'json_object' } }),
+        expect.objectContaining({ response_format: { type: 'json_object' } })
       );
     });
 
@@ -219,15 +226,17 @@ describe('background/service-worker', () => {
 
       await vi.waitFor(() => expect(callOpenAI).toHaveBeenCalled());
       expect(callOpenAI).toHaveBeenCalledWith(
-        [{
-          role: 'user',
-          content: [
-            { type: 'text', text: 'sys\n\ncontent' },
-            { type: 'image_url', image_url: { url: 'data:image/png;base64,A' } },
-          ],
-        }],
+        [
+          {
+            role: 'user',
+            content: [
+              { type: 'text', text: 'sys\n\ncontent' },
+              { type: 'image_url', image_url: { url: 'data:image/png;base64,A' } },
+            ],
+          },
+        ],
         expect.objectContaining({ name: 'podcast-llm' }),
-        expect.objectContaining({ response_format: { type: 'json_object' } }),
+        expect.objectContaining({ response_format: { type: 'json_object' } })
       );
     });
 
@@ -243,7 +252,7 @@ describe('background/service-worker', () => {
       expect(callPodcast).toHaveBeenCalledWith(
         nlpTexts,
         audioConfig,
-        expect.objectContaining({ name: 'podcast-audio' }),
+        expect.objectContaining({ name: 'podcast-audio' })
       );
     });
 
@@ -266,7 +275,7 @@ describe('background/service-worker', () => {
       onConnectListener()!(port);
       port._receiveMessage({ type: 'unknown' });
       // Give async handlers time to run
-      await new Promise(r => setTimeout(r, 10));
+      await new Promise((r) => setTimeout(r, 10));
       expect(callOpenAI).not.toHaveBeenCalled();
     });
   });
@@ -277,11 +286,7 @@ describe('background/service-worker', () => {
   describe('chrome.runtime.onMessage routing', () => {
     it('forwards selectionChanged messages (with forwarded flag to prevent loops)', () => {
       const sendResponse = vi.fn();
-      onMessageListener()!(
-        { action: 'selectionChanged', text: 'selected text' },
-        CONTENT_SENDER,
-        sendResponse,
-      );
+      onMessageListener()!({ action: 'selectionChanged', text: 'selected text' }, CONTENT_SENDER, sendResponse);
 
       expect(chromeSendMessage).toHaveBeenCalledWith({
         action: 'selectionChanged',
@@ -292,11 +297,7 @@ describe('background/service-worker', () => {
     });
 
     it('does NOT re-forward already-forwarded selectionChanged messages', () => {
-      onMessageListener()!(
-        { action: 'selectionChanged', text: 'text', forwarded: true },
-        CONTENT_SENDER,
-        vi.fn(),
-      );
+      onMessageListener()!({ action: 'selectionChanged', text: 'text', forwarded: true }, CONTENT_SENDER, vi.fn());
       expect(chromeSendMessage).not.toHaveBeenCalled();
     });
 
@@ -311,7 +312,7 @@ describe('background/service-worker', () => {
       const result = onMessageListener()!(
         { action: 'fetchModels', apiBase: 'https://api.test.com', apiKey: 'sk-test' },
         EXT_SENDER,
-        sendResponse,
+        sendResponse
       );
 
       expect(result).toBe(true); // async response
@@ -322,7 +323,7 @@ describe('background/service-worker', () => {
         expect.objectContaining({
           method: 'GET',
           headers: { Authorization: 'Bearer sk-test' },
-        }),
+        })
       );
       expect(sendResponse).toHaveBeenCalledWith({
         success: true,
@@ -337,17 +338,10 @@ describe('background/service-worker', () => {
       } as Response);
 
       const sendResponse = vi.fn();
-      onMessageListener()!(
-        { action: 'fetchModels', apiKey: 'sk-test' },
-        EXT_SENDER,
-        sendResponse,
-      );
+      onMessageListener()!({ action: 'fetchModels', apiKey: 'sk-test' }, EXT_SENDER, sendResponse);
 
       await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled());
-      expect(fetch).toHaveBeenCalledWith(
-        'https://api.deepseek.com/models',
-        expect.anything(),
-      );
+      expect(fetch).toHaveBeenCalledWith('https://api.deepseek.com/models', expect.anything());
     });
 
     it('handles fetchModels failure', async () => {
@@ -357,18 +351,14 @@ describe('background/service-worker', () => {
       } as Response);
 
       const sendResponse = vi.fn();
-      onMessageListener()!(
-        { action: 'fetchModels', apiKey: 'bad' },
-        EXT_SENDER,
-        sendResponse,
-      );
+      onMessageListener()!({ action: 'fetchModels', apiKey: 'bad' }, EXT_SENDER, sendResponse);
 
       await vi.waitFor(() => expect(sendResponse).toHaveBeenCalled());
       expect(sendResponse).toHaveBeenCalledWith(
         expect.objectContaining({
           success: false,
           error: expect.stringContaining('401'),
-        }),
+        })
       );
     });
 
@@ -377,9 +367,30 @@ describe('background/service-worker', () => {
       const result = onMessageListener()!(
         { action: 'fetchModels', apiBase: 'https://attacker.example', apiKey: 'x' },
         CONTENT_SENDER,
-        sendResponse,
+        sendResponse
       );
       expect(result).toBeUndefined();
+      expect(sendResponse).not.toHaveBeenCalled();
+    });
+
+    it('answers previewPodcast from an extension page with the worker’s preview result', async () => {
+      const lines = [{ speaker: 'zh_male_x', text: '你好' }];
+      vi.mocked(previewPodcast).mockResolvedValue({ success: true, audio: 'AA==' });
+      const sendResponse = vi.fn();
+
+      const result = onMessageListener()!({ action: 'previewPodcast', nlpTexts: lines }, EXT_SENDER, sendResponse);
+
+      expect(result).toBe(true); // async response
+      await vi.waitFor(() => expect(sendResponse).toHaveBeenCalledWith({ success: true, audio: 'AA==' }));
+      expect(previewPodcast).toHaveBeenCalledWith(lines);
+    });
+
+    it('drops previewPodcast from a content script — the preview is an options-page action', () => {
+      const sendResponse = vi.fn();
+      const result = onMessageListener()!({ action: 'previewPodcast', nlpTexts: [] }, CONTENT_SENDER, sendResponse);
+
+      expect(result).toBeUndefined();
+      expect(previewPodcast).not.toHaveBeenCalled();
       expect(sendResponse).not.toHaveBeenCalled();
     });
 
@@ -387,7 +398,7 @@ describe('background/service-worker', () => {
       onMessageListener()!(
         { action: 'selectionChanged', text: 't' },
         { id: 'other-ext', url: 'chrome-extension://other-ext/x.html' },
-        vi.fn(),
+        vi.fn()
       );
       expect(chromeSendMessage).not.toHaveBeenCalled();
     });

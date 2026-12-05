@@ -515,6 +515,78 @@ select.field-input {
   border-color: var(--primary);
 }
 
+/* ===== Search field ===== */
+
+.field-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.field-search .field-input {
+  padding-left: 32px;
+  padding-right: 34px;
+}
+.field-search-icon {
+  position: absolute;
+  left: 10px;
+  display: inline-flex;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.field-search-clear {
+  position: absolute;
+  right: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.field-search-clear:hover {
+  color: var(--primary);
+  background: var(--primary-light);
+}
+
+/* ===== Podcast voices ===== */
+
+.podcast-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* The two hosts side by side where there is room — they are a pair. */
+.podcast-voices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+.podcast-voice-role {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* The audition text and the button that plays it belong together. */
+.podcast-preview-row {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.podcast-preview-row .field-input {
+  flex: 1;
+  min-width: 0;
+}
+.podcast-preview-row .refresh-btn {
+  flex-shrink: 0;
+}
+
 /* ===== Usage ===== */
 
 .usage-controls {

@@ -24,6 +24,7 @@ vi.mock('@/shared/tts-cache', () => ({
 
 import { setLanguage, t } from '@/shared/i18n.js';
 import { SYNC_MAX_ITEM_BYTES, syncItemBytes } from '@/platform/settings';
+import { PODCAST_PREVIEW_SAMPLES } from '@/shared/podcast-voices';
 import { useSettingsStore } from '@/options/settings-store';
 import { AppearanceSection } from '@/options/sections/AppearanceSection';
 import { TtsSection } from '@/options/sections/TtsSection';
@@ -125,18 +126,191 @@ describe('TtsSection', () => {
 });
 
 describe('PodcastSection', () => {
-  it('has only the resource id: the podcast shares the speech API Key and needs no proxy settings', async () => {
+  const HOST = 'zh_male_dayixiansheng_v2_saturn_bigtts'; // the default host
+  const GUEST = 'zh_female_mizaitongxue_v2_saturn_bigtts'; // the default guest
+  /** The pickers' "Custom voice ID…" entry. */
+  const CUSTOM = '__custom__';
+  const hostSelect = () => screen.getByLabelText(t('settings.podcast.hostVoice')) as HTMLSelectElement;
+  const guestSelect = () => screen.getByLabelText(t('settings.podcast.guestVoice')) as HTMLSelectElement;
+  const option = (select: HTMLSelectElement, id: string) =>
+    select.querySelector(`option[value="${id}"]`) as HTMLOptionElement;
+  const optionIds = (select: HTMLSelectElement) =>
+    Array.from(select.querySelectorAll('option')).map((o) => (o as HTMLOptionElement).value);
+
+  it('has no field of its own for credentials or endpoints: the speech API Key is the TTS card’s, the resource id is a constant', () => {
     render(<PodcastSection />);
 
-    const resourceId = screen.getByLabelText(t('settings.podcast.resourceId'), { exact: false });
-    fireEvent.change(resourceId, { target: { value: 'volc.service_type.custom' } });
-    fireEvent.blur(resourceId);
-    await waitFor(() => expect(store.sync.podcastResourceId).toBe('volc.service_type.custom'));
+    const labels = Array.from(document.querySelectorAll('.field-label')).map((el) => el.textContent ?? '');
+    expect(labels.some((label) => /Resource ID|App ID|Access Token|API Key/.test(label)), labels.join(' | ')).toBe(false);
+    // …and what it does have: the two pickers
+    expect(hostSelect()).toBeInTheDocument();
+    expect(guestSelect()).toBeInTheDocument();
+  });
 
-    // nothing else to configure: no credentials of its own, no direct-mode switch
-    expect(document.querySelectorAll('input')).toHaveLength(1);
-    expect(screen.queryByText(/App ID/)).toBeNull();
-    expect(screen.queryByText(/Access Token/)).toBeNull();
+  it('shows the default pair selected and stores nothing until a voice is picked', () => {
+    render(<PodcastSection />);
+
+    expect(hostSelect().value).toBe(HOST);
+    expect(guestSelect().value).toBe(GUEST);
+    expect(store.sync.podcastHostVoice).toBeUndefined();
+    expect(store.sync.podcastGuestVoice).toBeUndefined();
+    // both defaults are in the list, marked as such, and listed by group
+    expect(option(hostSelect(), HOST).textContent).toContain(t('settings.podcast.voice.default'));
+    expect(hostSelect().querySelector('optgroup')!.label).toBe(t('settings.podcast.group.podcast'));
+    // no custom-id field until it is asked for
+    expect(screen.queryByLabelText(t('settings.podcast.voice.customId'), { exact: false })).toBeNull();
+  });
+
+  it('picking a voice writes it at once, the other role cannot pick the same one, the default removes the key', async () => {
+    render(<PodcastSection />);
+    const picked = 'zh_male_shenyeboke_uranus_bigtts';
+
+    expect(option(hostSelect(), GUEST).disabled).toBe(true); // the guest has it
+    fireEvent.change(hostSelect(), { target: { value: picked } });
+    await waitFor(() => expect(store.sync.podcastHostVoice).toBe(picked));
+    expect(hostSelect().value).toBe(picked);
+    expect(option(guestSelect(), picked).disabled).toBe(true); // now the host has it
+    expect(option(guestSelect(), GUEST).disabled).toBe(false);
+
+    fireEvent.change(hostSelect(), { target: { value: HOST } }); // back to the default
+    await waitFor(() => expect(store.sync.podcastHostVoice).toBeUndefined());
+    expect(hostSelect().value).toBe(HOST);
+  });
+
+  it('a ready-made pair sets both roles at once', async () => {
+    render(<PodcastSection />);
+
+    fireEvent.click(screen.getByRole('button', { name: t('settings.podcast.preset.liufei') }));
+    await waitFor(() => expect(store.sync.podcastHostVoice).toBe('zh_male_liufei_v2_saturn_bigtts'));
+    expect(store.sync.podcastGuestVoice).toBe('zh_male_xiaolei_v2_saturn_bigtts');
+
+    fireEvent.click(screen.getByRole('button', { name: t('settings.podcast.preset.default') }));
+    await waitFor(() => expect(store.sync.podcastHostVoice).toBeUndefined());
+    expect(store.sync.podcastGuestVoice).toBeUndefined();
+  });
+
+  it('the search box is a tool, not a setting: it narrows both lists by name or id, says how many match, and stores nothing', () => {
+    render(<PodcastSection />);
+    const search = screen.getByLabelText(t('settings.podcast.voice.search'));
+
+    // a search affordance from the start: magnifier, no label line, and a hint that says what it does
+    expect(document.querySelector('.field-search-icon')).toBeInTheDocument();
+    expect(search).toHaveAttribute('placeholder', t('settings.podcast.voice.search.ph'));
+    expect(screen.getByText(t('settings.podcast.voice.search.hint'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: t('settings.podcast.voice.search.clear') })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'shenyeboke' } });
+    expect(optionIds(hostSelect())).toEqual([HOST, 'zh_male_shenyeboke_uranus_bigtts', CUSTOM]);
+    expect(optionIds(guestSelect())).toEqual([GUEST, 'zh_male_shenyeboke_uranus_bigtts', CUSTOM]);
+    expect(screen.getByText(t('settings.podcast.voice.search.count', { n: 1 }))).toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: '儒雅' } });
+    expect(optionIds(hostSelect())).toEqual([HOST, 'zh_male_ruyaqingnian_uranus_bigtts', 'zh_male_ruyayichen_uranus_bigtts', CUSTOM]);
+    expect(screen.getByText(t('settings.podcast.voice.search.count', { n: 2 }))).toBeInTheDocument();
+
+    // nothing matches: the selected voice stays listed (the picker never shows blank) and the search says so
+    fireEvent.change(search, { target: { value: 'zzz-no-such-voice' } });
+    expect(optionIds(hostSelect())).toEqual([HOST, CUSTOM]);
+    expect(screen.getByText(t('settings.podcast.voice.search.none'))).toBeInTheDocument();
+
+    // the clear button restores everything
+    fireEvent.click(screen.getByRole('button', { name: t('settings.podcast.voice.search.clear') }));
+    expect(search).toHaveValue('');
+    expect(optionIds(hostSelect())).toHaveLength(112);
+    expect(screen.getByText(t('settings.podcast.voice.search.hint'))).toBeInTheDocument();
+
+    // nothing of the search ever reached storage
+    expect(store.sync).toEqual({});
+  });
+
+  it('"Custom voice ID…" opens a field: the pick is dropped at once, an id persists, empty closes it', async () => {
+    render(<PodcastSection />);
+    const customField = () =>
+      screen.getByLabelText(`${t('settings.podcast.hostVoice')} · ${t('settings.podcast.voice.customId')}`) as HTMLInputElement;
+
+    fireEvent.change(hostSelect(), { target: { value: 'zh_male_shenyeboke_uranus_bigtts' } });
+    await waitFor(() => expect(store.sync.podcastHostVoice).toBe('zh_male_shenyeboke_uranus_bigtts'));
+
+    fireEvent.change(hostSelect(), { target: { value: CUSTOM } });
+    await waitFor(() => expect(store.sync.podcastHostVoice).toBeUndefined()); // on the default voice until an id is typed
+    expect(hostSelect().value).toBe(CUSTOM);
+    expect(customField().value).toBe('');
+    expect(document.activeElement).toBe(customField());
+
+    fireEvent.change(customField(), { target: { value: 'S_my_clone' } });
+    fireEvent.blur(customField());
+    await waitFor(() => expect(store.sync.podcastHostVoice).toBe('S_my_clone'));
+    expect(hostSelect().value).toBe(CUSTOM); // a stored custom id keeps the picker on "custom"
+    // the guest cannot pick it by id — it is not listed — and the preview is the only check
+    expect(option(guestSelect(), 'S_my_clone')).toBeNull();
+
+    fireEvent.change(customField(), { target: { value: '  ' } });
+    fireEvent.blur(customField());
+    await waitFor(() => expect(store.sync.podcastHostVoice).toBeUndefined());
+    expect(hostSelect().value).toBe(HOST);
+    expect(screen.queryByLabelText(t('settings.podcast.voice.customId'), { exact: false })).toBeNull();
+  });
+
+  it('the preview asks the worker for the selected sample with the pair as it stands', async () => {
+    render(<PodcastSection />);
+    fireEvent.change(guestSelect(), { target: { value: 'zh_female_zhixingnv_uranus_bigtts' } });
+    await waitFor(() => expect(store.sync.podcastGuestVoice).toBe('zh_female_zhixingnv_uranus_bigtts'));
+    fireEvent.change(screen.getByLabelText(t('settings.podcast.preview.sample')), { target: { value: 'casual' } });
+
+    // a voice the podcast refuses: the worker names the fix, the page shows it
+    vi.mocked(chrome.runtime.sendMessage).mockResolvedValueOnce({ success: false, errorKey: 'podcast.voiceUnavailable' } as never);
+    fireEvent.click(screen.getByRole('button', { name: t('settings.podcast.preview') }));
+
+    await waitFor(() => expect(useSettingsStore.getState().status?.message).toBe(t('podcast.voiceUnavailable')));
+    const casual = PODCAST_PREVIEW_SAMPLES.find((sample) => sample.id === 'casual')!;
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
+      action: 'previewPodcast',
+      nlpTexts: [
+        { speaker: HOST, text: casual.lines[0][1] },
+        { speaker: 'zh_female_zhixingnv_uranus_bigtts', text: casual.lines[1][1] },
+      ],
+    });
+    expect(useSettingsStore.getState().status?.type).toBe('error');
+    // nothing was played, and the button is back to "preview"
+    expect(screen.getByRole('button', { name: t('settings.podcast.preview') })).toBeInTheDocument();
+  });
+
+  it('a successful preview plays the mp3; the button stops it and releases the clip', async () => {
+    const played: string[] = [];
+    class FakeAudio {
+      onended: (() => void) | null = null;
+      paused = true;
+      constructor(public src: string) {}
+      play() { played.push(this.src); this.paused = false; return Promise.resolve(); }
+      pause() { this.paused = true; }
+    }
+    // Swapped in by hand and put back: vi.unstubAllGlobals() would also drop
+    // this file's chrome mock.
+    const realAudio = globalThis.Audio;
+    const createObjectURL = vi.fn(() => 'blob:preview');
+    const revokeObjectURL = vi.fn();
+    globalThis.Audio = FakeAudio as unknown as typeof Audio;
+    (URL as unknown as Record<string, unknown>).createObjectURL = createObjectURL;
+    (URL as unknown as Record<string, unknown>).revokeObjectURL = revokeObjectURL;
+    try {
+      render(<PodcastSection />);
+      vi.mocked(chrome.runtime.sendMessage).mockResolvedValueOnce({ success: true, audio: btoa('mp3-bytes') } as never);
+
+      fireEvent.click(screen.getByRole('button', { name: t('settings.podcast.preview') }));
+      await waitFor(() =>
+        expect(screen.getByRole('button', { name: t('settings.podcast.preview.stop') })).toBeInTheDocument()
+      );
+      expect(played).toEqual(['blob:preview']);
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+
+      fireEvent.click(screen.getByRole('button', { name: t('settings.podcast.preview.stop') }));
+      expect(screen.getByRole('button', { name: t('settings.podcast.preview') })).toBeInTheDocument();
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:preview');
+    } finally {
+      globalThis.Audio = realAudio;
+      delete (URL as unknown as Record<string, unknown>).createObjectURL;
+      delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+    }
   });
 });
 

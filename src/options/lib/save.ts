@@ -22,6 +22,8 @@ import { removeSettings, writeSettings, type SettingKey, type Settings } from '@
  * stored 2.0 speaker id would be rejected. The old console's App ID / Access
  * Token and the F13 direct-mode switch went with the local podcast proxy:
  * everything speech-related now authenticates with the one `speechApiKey`.
+ * `podcastResourceId` went on 2026-12-05 — the vendor fixes that value, so
+ * it lives in background/sw-podcast.ts now.
  */
 export const RETIRED_SAVE_KEYS: readonly string[] = [
   'visionEnabled',
@@ -33,6 +35,7 @@ export const RETIRED_SAVE_KEYS: readonly string[] = [
   'ttsAppId',
   'ttsAccessKey',
   'podcastDirect',
+  'podcastResourceId',
 ];
 
 /** One-time cleanup for retired settings, run at options load. */
@@ -67,7 +70,10 @@ export const TEXT_FIELD_KEYS = [
   'systemPrompt',
   'speechApiKey',
   'ttsVoice',
-  'podcastResourceId',
+  // Both input modes of one setting share the debounced path: the custom
+  // voice-id field types into it; a pick from the list cancels it (store).
+  'podcastHostVoice',
+  'podcastGuestVoice',
 ] as const satisfies readonly SettingKey[];
 
 export type TextFieldKey = (typeof TEXT_FIELD_KEYS)[number];

@@ -17,11 +17,13 @@ import {
   DEFAULT_ANTHROPIC_API_BASE,
   DEFAULT_API_BASE,
   readStoredSettings,
+  removeSettings,
   writeSettings,
   type ComposerToolId,
   type SettingKey,
   type Settings,
 } from '@/platform/settings';
+import { PODCAST_DEFAULT_VOICES } from '@/shared/podcast-voices';
 import { setLanguage, t } from '@/shared/i18n.js';
 import { applyTheme } from '@/shared/theme';
 import {
@@ -33,6 +35,15 @@ import {
 } from './lib/save';
 
 export type ToggleKey = 'citations' | 'webSearch' | 'ttsAutoPlay' | 'suggestQuestions';
+
+/** The podcast's two voice settings — `A` hosts, `B` is the guest. */
+export type PodcastVoiceKey = 'podcastHostVoice' | 'podcastGuestVoice';
+
+/** The voice an unset podcast voice setting means; picking it removes the key. */
+export const PODCAST_VOICE_DEFAULTS: Readonly<Record<PodcastVoiceKey, string>> = Object.freeze({
+  podcastHostVoice: PODCAST_DEFAULT_VOICES.host,
+  podcastGuestVoice: PODCAST_DEFAULT_VOICES.guest,
+});
 
 export interface OptionsStatus {
   message: string;
@@ -54,7 +65,9 @@ export interface SettingsStore {
   speechApiKey: string;
   ttsVoice: string;
   ttsAutoPlay: boolean;
-  podcastResourceId: string;
+  /** Stored ids ('' = the role's default); the pickers and the custom-id fields both edit them. */
+  podcastHostVoice: string;
+  podcastGuestVoice: string;
   suggestQuestions: boolean;
   composerTools: ComposerToolId[];
   themeName: string;
@@ -73,6 +86,8 @@ export interface SettingsStore {
   setComposerTools: (ids: ComposerToolId[]) => void;
   setText: (key: TextFieldKey, value: string) => void;
   blurText: (key: TextFieldKey) => void;
+  /** A voice picked from the list: written at once; the default voice removes the key. */
+  setPodcastVoice: (key: PodcastVoiceKey, id: string) => void;
   flushPendingPersists: () => void;
   setThemeName: (name: string) => void;
   toggleDarkMode: () => void;
@@ -119,7 +134,8 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
   speechApiKey: '',
   ttsVoice: '',
   ttsAutoPlay: false,
-  podcastResourceId: '',
+  podcastHostVoice: '',
+  podcastGuestVoice: '',
   suggestQuestions: true,
   composerTools: [...COMPOSER_TOOL_IDS],
   themeName: 'sujian',
@@ -163,7 +179,8 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
       systemPrompt: text('systemPrompt'),
       speechApiKey: text('speechApiKey'),
       ttsVoice: text('ttsVoice'),
-      podcastResourceId: text('podcastResourceId'),
+      podcastHostVoice: text('podcastHostVoice'),
+      podcastGuestVoice: text('podcastGuestVoice'),
       citations: bool('citations', true),
       webSearch: bool('webSearch', true),
       ttsAutoPlay: bool('ttsAutoPlay', false),
@@ -214,6 +231,25 @@ export const useSettingsStore = create<SettingsStore>()((set, get) => ({
 
   blurText: (key) => {
     scheduler.flush(key);
+  },
+
+  setPodcastVoice: (key, id) => {
+    const value = id.trim();
+    const patch: Partial<SettingsStore> = {};
+    (patch as Record<string, unknown>)[key] = value;
+    set(patch as SettingsStore);
+    // The custom-id field of this role may have a debounced persist pending:
+    // it must not land after the pick and overwrite it.
+    scheduler.cancel(key);
+    if (value === PODCAST_VOICE_DEFAULTS[key]) {
+      // The default is what an unset key means — store nothing, so a later
+      // change of the default reaches this user too.
+      void removeSettings([key]).catch(failToast);
+      return;
+    }
+    const write: Partial<Settings> = {};
+    (write as Record<SettingKey, unknown>)[key] = value;
+    void writeSettings(write).catch(failToast);
   },
 
   flushPendingPersists: () => {

@@ -1,5 +1,5 @@
 import { callOpenAI, callSuggestQuestions } from './sw-openai';
-import { callPodcast } from './sw-podcast';
+import { callPodcast, previewPodcast } from './sw-podcast';
 import { annotateChunk } from './sw-annotation';
 import { PORT_NAMES } from '../shared/protocol';
 import type {
@@ -9,6 +9,8 @@ import type {
   AnnotationRequest,
   SelectionChangedMessage,
   FetchModelsMessage,
+  PodcastPreviewRequest,
+  PodcastPreviewResponse,
 } from '../shared/protocol';
 import { registerPort, registerMessage, dispatchConnect, dispatchMessage } from './sw-router';
 import {
@@ -137,6 +139,16 @@ registerMessage('fetchModels', 'extension', (msg, _sender, sendResponse) => {
     .catch((e: Error) => {
       sendResponse({ success: false, error: e.message });
     });
+  return true;
+});
+
+// The options page's podcast-voice preview: one answer with the whole mp3.
+registerMessage('previewPodcast', 'extension', (msg, _sender, sendResponse) => {
+  const m = msg as unknown as PodcastPreviewRequest;
+  previewPodcast(m.nlpTexts).then(
+    (response: PodcastPreviewResponse) => sendResponse(response),
+    (e: Error) => sendResponse({ success: false, error: e.message })
+  );
   return true;
 });
 

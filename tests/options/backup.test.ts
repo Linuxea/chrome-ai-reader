@@ -54,13 +54,15 @@ describe('buildExportData', () => {
   it('covers exactly the settings set (one speech API Key for read-aloud and the podcast)', () => {
     expect(BACKUP_FIELDS).toEqual([
       'provider', 'apiKey', 'apiBase', 'modelName', 'systemPrompt',
-      'speechApiKey', 'ttsVoice', 'podcastResourceId',
+      'speechApiKey', 'ttsVoice',
+      'podcastHostVoice', 'podcastGuestVoice',
       'suggestQuestions', 'ttsAutoPlay', 'citations', 'webSearch',
       'themeName', 'language', 'composerTools',
     ]);
     // retired keys travel no more: the 2.0 TTS ones, the old console's
-    // App ID / Access Token, and the podcast direct-mode switch
-    for (const retired of ['ttsResourceId', 'ttsSpeaker', 'ttsAppId', 'ttsAccessKey', 'podcastDirect']) {
+    // App ID / Access Token, the podcast direct-mode switch, and the podcast
+    // resource id (a constant since 2026-12-05)
+    for (const retired of ['ttsResourceId', 'ttsSpeaker', 'ttsAppId', 'ttsAccessKey', 'podcastDirect', 'podcastResourceId']) {
       expect(BACKUP_FIELDS).not.toContain(retired);
     }
   });

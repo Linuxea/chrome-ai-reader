@@ -11,6 +11,7 @@ import { setLanguage, t } from '@/shared/i18n.js';
 import { applyTheme } from '@/shared/theme';
 import { onSettingsChange, type SettingKey } from '@/platform/settings';
 import { useSettingsStore, type SettingsStore } from './settings-store';
+import { TEXT_FIELD_KEYS } from './lib/save';
 import { StatusToast } from './components/StatusToast';
 import { AppearanceSection } from './sections/AppearanceSection';
 import { LlmSection } from './sections/LlmSection';
@@ -33,7 +34,8 @@ const SYNCED_KEYS: readonly SettingKey[] = [
   'webSearch',
   'speechApiKey',
   'ttsVoice',
-  'podcastResourceId',
+  'podcastHostVoice',
+  'podcastGuestVoice',
   'ttsAutoPlay',
   'suggestQuestions',
   'composerTools',
@@ -82,7 +84,12 @@ export default function App() {
           continue;
         }
         if (k === 'themeName' || k === 'darkMode') themeChanged = true;
-        (patch as Record<string, unknown>)[k] = v;
+        // A key REMOVED elsewhere arrives as undefined — a cleared setting in
+        // another options tab, an imported backup that lacks it. A text field
+        // is an EMPTY string then: undefined would turn the input uncontrolled
+        // and throw on the next `.trim()`.
+        const removedText = v === undefined && (TEXT_FIELD_KEYS as readonly string[]).includes(k);
+        (patch as Record<string, unknown>)[k] = removedText ? '' : v;
       }
       if (Object.keys(patch).length) useSettingsStore.setState(patch);
       if (themeChanged) {

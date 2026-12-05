@@ -21,6 +21,7 @@ export function TextField({
   rows = 4,
   list,
   savedKey,
+  autoFocus = false,
   'aria-label': ariaLabel,
 }: {
   label: string;
@@ -36,6 +37,8 @@ export function TextField({
   rows?: number;
   list?: string;
   savedKey?: string;
+  /** For a field that appears on demand (the podcast's custom voice id): focus it as it shows. */
+  autoFocus?: boolean;
   'aria-label'?: string;
 }) {
   const [visible, setVisible] = useState(false);
@@ -47,6 +50,7 @@ export function TextField({
     placeholder,
     className: password ? 'field-input has-toggle' : 'field-input',
     list,
+    autoFocus,
     'aria-label': ariaLabel ?? label,
     autoComplete: 'off' as const,
     spellCheck: false,

@@ -23,6 +23,11 @@ const CJK_ALLOWED = new Set([
   'src/content/annotation-meta.ts',
   // Context-menu labels: the service worker cannot import i18n.js either.
   'src/background/sw-menus.ts',
+  // The podcast voices: the vendor's own Chinese voice names, and the
+  // Chinese lines the options page's preview speaks — a zh-only feature
+  // speaking to a Chinese speech API, nothing in there to translate.
+  'src/shared/podcast-voice-catalog.ts',
+  'src/shared/podcast-voices.ts',
 ]);
 
 /** CJK ideographs only: punctuation alone (a '：' separator, a sentence-splitting set) is not prose. */

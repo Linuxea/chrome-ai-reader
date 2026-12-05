@@ -31,7 +31,12 @@ vi.mock('../../src/background/sw-utils.js', () => ({
   safePostMessage: vi.fn(),
 }));
 
-import { callPodcast, PODCAST_SSE_URL, PODCAST_IDLE_TIMEOUT_MS } from '../../src/background/sw-podcast.js';
+import {
+  callPodcast,
+  previewPodcast,
+  PODCAST_SSE_URL,
+  PODCAST_IDLE_TIMEOUT_MS,
+} from '../../src/background/sw-podcast.js';
 import { safePostMessage } from '../../src/background/sw-utils.js';
 
 // --- Test helpers ---
@@ -166,11 +171,11 @@ describe('background/sw-podcast — the request', () => {
     expect(lastBody().audio_config).toEqual({ format: 'mp3', sample_rate: 24000, speech_rate: 0 });
   });
 
-  it('uses the stored resource id when one is set', async () => {
+  it('always sends the vendor’s fixed resource id — one stored by an older version is ignored', async () => {
     store.sync = { podcastResourceId: 'volc.service_type.custom' };
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY));
     await callPodcast(sampleNlpTexts, sampleAudioConfig, createMockPort() as unknown as chrome.runtime.Port);
-    expect((lastInit().headers as Record<string, string>)['x-api-resource-id']).toBe('volc.service_type.custom');
+    expect((lastInit().headers as Record<string, string>)['x-api-resource-id']).toBe('volc.service_type.10050');
   });
 });
 
@@ -320,5 +325,141 @@ describe('background/sw-podcast — the panel goes away', () => {
     const port = createMockPort();
     await callPodcast([], sampleAudioConfig, port as unknown as chrome.runtime.Port);
     expect(posted(port)).toEqual([{ type: 'error', errorKey: 'podcast.noTtsConfig' }]);
+  });
+});
+
+describe('background/sw-podcast — a voice the podcast cannot use', () => {
+  // What every 3.0 id — and any unknown id — comes back as (captured live 2026-12-05).
+  const A_3_0 = 'multi_male_shenyeboke_v3_uranus_bigtts';
+  const badVoice: SseEntry[] = [
+    { event: '150', data: { code: 0 } },
+    {
+      event: '153',
+      data: { code: 55000000, message: 'resource ID is mismatched with speaker related resource', reqid: 'r2' },
+    },
+  ];
+
+  it('is named for the user — podcast.voiceUnavailable — with the raw message alongside', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(badVoice));
+    const port = createMockPort();
+    await callPodcast([{ speaker: A_3_0, text: '你好' }], sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port)).toEqual([
+      {
+        type: 'error',
+        error: '55000000: resource ID is mismatched with speaker related resource (reqid r2)',
+        errorKey: 'podcast.voiceUnavailable',
+      },
+    ]);
+  });
+
+  it('55000000 with another message is a real server error: the API message, no voice key', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      okResponse([{ event: '153', data: { code: 55000000, message: 'internal error' } }])
+    );
+    const port = createMockPort();
+    await callPodcast(sampleNlpTexts, sampleAudioConfig, port as unknown as chrome.runtime.Port);
+    expect(posted(port)).toEqual([{ type: 'error', error: '55000000: internal error', errorKey: undefined }]);
+  });
+});
+
+describe("background/sw-podcast — previewPodcast (the options page's “listen to this pair”)", () => {
+  it('sends the podcast request and answers once with the whole mp3', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY));
+    const response = await previewPodcast(sampleNlpTexts);
+
+    expect(response).toEqual({ success: true, audio: btoa('audio-1audio-2audio-3') });
+    // the same request a podcast is — the page sent the voices, the worker adds nothing
+    expect(lastBody()).toEqual({
+      action: 3,
+      nlp_texts: sampleNlpTexts,
+      use_head_music: false,
+      use_tail_music: false,
+      speaker_info: { random_order: true },
+      audio_config: { format: 'mp3', sample_rate: 24000, speech_rate: 0 },
+    });
+    expect((lastInit().headers as Record<string, string>)['x-api-key']).toBe('speech-key');
+    expect(lastInit().signal).toBeUndefined(); // no port to go away: nothing to abort
+  });
+
+  it('carries audio of any size through base64 intact', async () => {
+    const big = 'A'.repeat(40_000); // several 32 KiB steps on the way back
+    const data = btoa(big);
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      okResponse([
+        { event: '150', data: { code: 0 } },
+        { event: '361', data: { code: 0, data } },
+        { event: '361', data: { code: 0, data } },
+        { event: '152', data: { code: 20000000, message: 'ok' } },
+      ])
+    );
+    const response = await previewPodcast(sampleNlpTexts);
+    expect(response.success).toBe(true);
+    expect(atob((response as { audio: string }).audio)).toBe(big + big);
+  });
+
+  it('no speech API Key → podcast.noTtsConfig, and no request', async () => {
+    store.local = {};
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockClear();
+    expect(await previewPodcast(sampleNlpTexts)).toEqual({ success: false, errorKey: 'podcast.noTtsConfig' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('a refused voice comes back with the same localized key the port gets', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      okResponse([
+        {
+          event: '153',
+          data: { code: 55000000, message: 'resource ID is mismatched with speaker related resource', reqid: 'r2' },
+        },
+      ])
+    );
+    expect(await previewPodcast([{ speaker: 'multi_male_x_v3_uranus_bigtts', text: '你好' }])).toEqual({
+      success: false,
+      error: '55000000: resource ID is mismatched with speaker related resource (reqid r2)',
+      errorKey: 'podcast.voiceUnavailable',
+    });
+  });
+
+  it('a stream that ends before the session finished is a failure — never a silent partial mp3', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY.slice(0, 4)));
+    const response = await previewPodcast(sampleNlpTexts);
+    expect(response.success).toBe(false);
+    expect((response as { audio?: string }).audio).toBeUndefined();
+    expect((response as { error?: string }).error).toMatch(/ended before it finished/);
+  });
+
+  it('a non-200 response is a failure naming the status', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, status: 503, text: () => Promise.resolve('maintenance') } as unknown as Response);
+    expect(await previewPodcast(sampleNlpTexts)).toEqual({ success: false, error: 'Podcast API HTTP 503: maintenance' });
+  });
+
+  it('drops what the API would refuse — no speaker, no text, not even an object — and caps the text', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(okResponse(HAPPY));
+    await previewPodcast([
+      { speaker: A, text: 'x'.repeat(400) },
+      { speaker: '', text: 'no speaker' },
+      { speaker: B, text: '' },
+      'junk',
+      null,
+      { speaker: ' ', text: 'blank speaker' },
+    ]);
+    expect((lastBody().nlp_texts as unknown[]).length).toBe(1);
+    expect((lastBody().nlp_texts as { speaker: string; text: string }[])[0]).toEqual({ speaker: A, text: 'x'.repeat(300) });
+  });
+
+  it('nothing left to synthesize → no request', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockClear();
+    expect(await previewPodcast(undefined)).toEqual({ success: false, error: 'Podcast preview: nothing to synthesize' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('a session that ends without any audio is a failure, not an empty mp3', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      okResponse([
+        { event: '150', data: { code: 0 } },
+        { event: '152', data: { code: 20000000, message: 'ok' } },
+      ])
+    );
+    expect(await previewPodcast(sampleNlpTexts)).toEqual({ success: false, error: 'Podcast preview: no audio came back' });
   });
 });

@@ -166,6 +166,25 @@ export interface PodcastAudioRequest {
   audioConfig: PodcastAudioConfig;
 }
 
+/**
+ * The options page's "listen to this pair" — a one-shot runtime message (not
+ * a port): the worker sends the same request as a podcast and answers once,
+ * with the whole mp3 instead of a stream. `speaker` is a voice id per line.
+ */
+export interface PodcastPreviewRequest {
+  action: 'previewPodcast';
+  nlpTexts: PodcastNLPText[];
+}
+
+export interface PodcastPreviewResponse {
+  success: boolean;
+  /** Base64 of one complete mp3 — on success. */
+  audio?: string;
+  error?: string;
+  /** A localized failure the page can name (same keys as the port's errors). */
+  errorKey?: string;
+}
+
 // ---------------------------------------------------------------------------
 // annotation port — content script ↔ background
 // ---------------------------------------------------------------------------

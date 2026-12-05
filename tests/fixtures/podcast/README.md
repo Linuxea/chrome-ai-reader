@@ -27,3 +27,20 @@ Runs of consecutive `thinking` deltas are merged into one record: the podcast
 controller never reads them, and they were 90 % of the captured bytes (the
 web-search fixture got the same trim). `chunk` / `done` / `retry` / `error`
 messages are kept one by one, with their offsets.
+
+## The voice catalogue check — `voice-catalog.json`
+
+Not a replay fixture: the RECORD of a live run that vouches for every voice id
+in `src/shared/podcast-voice-catalog.ts`, read by
+`tests/shared/podcast-voices.test.ts`. Captured 2026-12-05 with
+
+    VOLC_API_KEY=… node scripts/probe-podcast-voices.mjs --catalog
+
+which sends each catalogue id to the podcast endpoint (two per request, in the
+shape the extension sends) and writes this file. It is the tool output as it
+came: `accepted` is every id that was synthesized, `rejected` the one id of the
+vendor's 2.0 list the podcast refused (团子 2.0, left out of the catalogue for
+it), `substituted` the ids the API echoed back as a different voice (none).
+
+A test fails a catalogue id that is not in `accepted`, so after editing the
+catalogue: run the probe again and commit the file it writes.

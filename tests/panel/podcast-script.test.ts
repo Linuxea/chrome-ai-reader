@@ -66,11 +66,39 @@ import {
   roundIndexAt,
   base64ToBytes,
 } from '@/panel/lib/podcast-controller';
+import { PODCAST_DEFAULT_VOICES } from '@/shared/podcast-voices';
 
 const MALE = 'zh_male_dayixiansheng_v2_saturn_bigtts';
 const FEMALE = 'zh_female_mizaitongxue_v2_saturn_bigtts';
 
 describe('podcast script parsing', () => {
+  it('maps A/B onto the pair it is given — through every parse path — and onto the defaults otherwise', () => {
+    const pair = { host: 'zh_male_liufei_v2_saturn_bigtts', guest: 'zh_male_xiaolei_v2_saturn_bigtts' };
+    const script = JSON.stringify({
+      rounds: [
+        { speaker: 'A', text: '第一句' },
+        { speaker: 'B', text: '第二句' },
+        { speaker: 'a', text: '第三句' },
+        { speaker: 'C', text: '不是 A 就当嘉宾' },
+      ],
+    });
+    const voicesOf = (rounds: { speaker: string; speakerLabel: string }[]) => rounds.map((round) => round.speaker);
+
+    // plain JSON
+    expect(voicesOf(parsePodcastScript(script, pair))).toEqual([pair.host, pair.guest, pair.host, pair.guest]);
+    expect(voicesOf(parsePodcastScript(script))).toEqual([MALE, FEMALE, MALE, FEMALE]);
+    expect(PODCAST_DEFAULT_VOICES).toEqual({ host: MALE, guest: FEMALE });
+
+    // a cut-off script: whichever path saves it (repair or the regex
+    // fallback) maps with the same pair
+    const broken = '{"rounds":[{"speaker":"A","text":"开场"},{"speaker":"B","text":"接话"},';
+    expect(voicesOf(parsePodcastScript(broken, pair))).toEqual([pair.host, pair.guest]);
+    expect(voicesOf(extractRoundsFallback(broken, pair))).toEqual([pair.host, pair.guest]);
+    expect(voicesOf(validateAndMapRounds({ rounds: [{ speaker: 'B', text: '只有嘉宾' }] }, pair))).toEqual([
+      pair.guest,
+    ]);
+  });
+
   it('parses a plain JSON script and maps speakers', () => {
     const rounds = parsePodcastScript('{"rounds":[{"speaker":"A","text":"第一句"},{"speaker":"B","text":"第二句"}]}');
     expect(rounds).toEqual([

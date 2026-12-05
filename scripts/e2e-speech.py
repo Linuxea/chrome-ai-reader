@@ -565,8 +565,10 @@ def main():
             check('options: the TTS card has none of the 2.0 fields left (Resource ID / App ID / Access Token)',
                   bool(tts_card) and not ({'Resource ID', 'App ID', 'Access Token'} & set(tts_labels)), tts_labels)
             podcast_labels = [f['label'] for f in podcast_card['fields']] if podcast_card else []
-            check('options: the podcast card is down to its Resource ID (it shares the speech API Key; no proxy settings)',
-                  podcast_labels == ['Resource ID'], podcast_labels)
+            check('options: the podcast card has no Resource ID either (the id is a constant; the card shares the speech API Key)',
+                  bool(podcast_card) and not ({'Resource ID', 'App ID', 'Access Token'} & set(podcast_labels)), podcast_labels)
+            check('options: the podcast card picks the two host voices',
+                  bool(podcast_card) and {'主持人音色', '嘉宾音色'} <= set(podcast_labels), podcast_labels)
             check('options: no field anywhere still asks for the old console\'s App ID / Access Token',
                   not [f for c in cards for f in c['fields'] if f['label'] in ('App ID', 'Access Token')],
                   [f['label'] for c in cards for f in c['fields'] if f['label'] in ('App ID', 'Access Token')])

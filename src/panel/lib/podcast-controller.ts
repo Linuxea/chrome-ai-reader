@@ -34,7 +34,9 @@ import { stripMarkdownFence, extractJsonObject, repairLLMJson } from '@/shared/j
 import { downloadFile } from '@/shared/download';
 import { safePortDisconnect, safeEndOfStream } from '@/shared/chrome-helpers';
 import type { PodcastLLMRequest } from '@/shared/protocol';
+import { PODCAST_DEFAULT_VOICES, resolvePodcastVoices, type PodcastVoicePair } from '@/shared/podcast-voices';
 import { openAIChatPort, openPodcastLLMPort, openPodcastAudioPort } from '@/platform/ports';
+import { readSettings } from '@/platform/settings';
 import * as core from '@/panel/state';
 import { ensurePageContent } from '@/panel/lib/page-extractor';
 // Defensive on purpose: tts-controller is authored concurrently with this
@@ -57,11 +59,13 @@ import { useComposerStore } from '@/panel/stores/composer-store';
 // --- constants (duplicated from features/podcast/constants.ts — that file
 // sits in a layer panel/ may not import) --------------------------------------
 
-const SPEAKER_MAP: Record<string, string> = {
-  A: 'zh_male_dayixiansheng_v2_saturn_bigtts',
-  B: 'zh_female_mizaitongxue_v2_saturn_bigtts',
-};
-const DEFAULT_SPEAKER = 'zh_female_mizaitongxue_v2_saturn_bigtts';
+/**
+ * The script has two speakers: `A` hosts, `B` is the guest. Which VOICE each
+ * one is comes from the settings, per podcast (loadPodcastVoices →
+ * resolvePodcastVoices); this pair is what an unset setting means, and what
+ * the parse helpers use when no other pair is passed.
+ */
+const DEFAULT_VOICES: Readonly<PodcastVoicePair> = PODCAST_DEFAULT_VOICES;
 /**
  * Playback-rate steps — the same ladder as the read-aloud player's
  * (`lib/tts/player.ts` `TTS_SPEED_STEPS`), copied rather than imported so
@@ -88,14 +92,22 @@ export function roundIndexAt(time: number, timings: RoundTiming[]): number {
   return -1;
 }
 
+/**
+ * The voice that speaks a script label: `A` is the host, anything else reads
+ * as the guest (PodcastSpeaker.tsx decides the role the same way).
+ */
+function voiceForLabel(label: string, voices: Readonly<PodcastVoicePair>): string {
+  return label.trim().toUpperCase() === 'A' ? voices.host : voices.guest;
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export function validateAndMapRounds(parsed: any): NlpRound[] {
+export function validateAndMapRounds(parsed: any, voices: Readonly<PodcastVoicePair> = DEFAULT_VOICES): NlpRound[] {
   if (!parsed.rounds || !Array.isArray(parsed.rounds) || parsed.rounds.length === 0)
     throw new Error('Empty rounds array');
   return parsed.rounds.map((round: { speaker?: string; text?: string }) => {
     if (!round.speaker || !round.text) throw new Error('Missing speaker or text in round');
     const speakerLabel = round.speaker.toUpperCase();
-    const speaker = SPEAKER_MAP[round.speaker] || SPEAKER_MAP[speakerLabel] || DEFAULT_SPEAKER;
+    const speaker = voiceForLabel(speakerLabel, voices);
     const text = (round.text || '').slice(0, 280);
     return { speaker, text, speakerLabel };
   });
@@ -103,7 +115,10 @@ export function validateAndMapRounds(parsed: any): NlpRound[] {
 
 /** Last-resort extractor: scan the raw text for "speaker":"A" pairs when the
  *  JSON is too broken for even the repaired parse. */
-export function extractRoundsFallback(jsonStr: string): NlpRound[] {
+export function extractRoundsFallback(
+  jsonStr: string,
+  voices: Readonly<PodcastVoicePair> = DEFAULT_VOICES
+): NlpRound[] {
   const rounds: NlpRound[] = [];
   const speakerRe = /"speaker"\s*:\s*"(A|B)"/g;
   let m: RegExpExecArray | null;
@@ -131,7 +146,7 @@ export function extractRoundsFallback(jsonStr: string): NlpRound[] {
       .replace(/\\t/g, '\t')
       .replace(/\\"/g, '"')
       .replace(/\\\\/g, '\\');
-    const speaker = SPEAKER_MAP[letter] || DEFAULT_SPEAKER;
+    const speaker = voiceForLabel(letter, voices);
     text = text.slice(0, 280);
     if (text) rounds.push({ speaker, text, speakerLabel: letter });
   }
@@ -140,20 +155,23 @@ export function extractRoundsFallback(jsonStr: string): NlpRound[] {
 
 /** Parse the LLM's script output: fence strip → object extraction → parse →
  *  repair → regex fallback. Throws when nothing yields a usable round list. */
-export function parsePodcastScript(fullScript: string): NlpRound[] {
+export function parsePodcastScript(
+  fullScript: string,
+  voices: Readonly<PodcastVoicePair> = DEFAULT_VOICES
+): NlpRound[] {
   let jsonStr = stripMarkdownFence(fullScript);
   const jsonMatch = extractJsonObject(jsonStr, 'rounds');
   if (!jsonMatch) throw new Error('No JSON found in script');
   jsonStr = jsonMatch;
 
   try {
-    return validateAndMapRounds(JSON.parse(jsonStr));
+    return validateAndMapRounds(JSON.parse(jsonStr), voices);
   } catch (originalError) {
     const repaired = repairLLMJson(jsonStr);
     try {
-      return validateAndMapRounds(JSON.parse(repaired));
+      return validateAndMapRounds(JSON.parse(repaired), voices);
     } catch {
-      const rounds = extractRoundsFallback(jsonStr);
+      const rounds = extractRoundsFallback(jsonStr, voices);
       if (rounds.length > 0) return rounds;
       throw new Error(`Invalid JSON: ${(originalError as Error).message}`);
     }
@@ -557,10 +575,10 @@ function requestPodcastMetadata(fullScript: string): void {
   });
 }
 
-async function onScriptDone(fullScript: string): Promise<void> {
+async function onScriptDone(fullScript: string, voices: Readonly<PodcastVoicePair>): Promise<void> {
   let rounds: NlpRound[];
   try {
-    rounds = parsePodcastScript(fullScript);
+    rounds = parsePodcastScript(fullScript, voices);
   } catch (e) {
     console.error('[Podcast] Script parsing error:', e);
     setStatus('error', `${t('podcast.scriptParseError')} (${(e as Error).message})`);
@@ -574,7 +592,11 @@ async function onScriptDone(fullScript: string): Promise<void> {
   await generateAudio(rounds);
 }
 
-async function generateScript(textContent: string, images: string[] = []): Promise<void> {
+async function generateScript(
+  textContent: string,
+  images: string[] = [],
+  voices: Readonly<PodcastVoicePair> = DEFAULT_VOICES
+): Promise<void> {
   const port = openPodcastLLMPort();
   llmPort = port;
   let fullScript = '';
@@ -594,7 +616,7 @@ async function generateScript(textContent: string, images: string[] = []): Promi
         safePortDisconnect(port);
         llmPort = null;
         resolveScriptPromise = null;
-        if (!cancelled) void onScriptDone(fullScript);
+        if (!cancelled) void onScriptDone(fullScript, voices);
         resolve();
       } else if (msg.type === 'error') {
         safePortDisconnect(port);
@@ -623,7 +645,7 @@ async function generateScript(textContent: string, images: string[] = []): Promi
         } else {
           // Partial script: salvage whatever rounds parse out of it.
           try {
-            const rounds = parsePodcastScript(fullScript);
+            const rounds = parsePodcastScript(fullScript, voices);
             podcastTitle = extractPodcastTitle(rounds);
             store().updateNowPlaying({ script: rounds, status: 'generating_audio' });
             store().setRoundTimings([]);
@@ -769,7 +791,27 @@ export async function startPodcast(): Promise<void> {
     status: 'generating_script',
     sourcePreview,
   });
-  await generateScript(textContent, imageUris);
+
+  const voices = await loadPodcastVoices();
+  if (cancelled) return; // stopPodcast while the settings were being read
+  await generateScript(textContent, imageUris, voices);
+}
+
+/**
+ * The pair this podcast speaks with — `podcastHostVoice` / `podcastGuestVoice`
+ * as the user set them on the options page, resolved (blanks → defaults, two
+ * hosts never share a voice). Read once per podcast, right before the script
+ * is requested, so a setting changed mid-generation applies to the NEXT one.
+ * Storage unreadable → the defaults: a podcast in the default voices beats
+ * no podcast.
+ */
+async function loadPodcastVoices(): Promise<PodcastVoicePair> {
+  try {
+    const stored = await readSettings(['podcastHostVoice', 'podcastGuestVoice']);
+    return resolvePodcastVoices(stored.podcastHostVoice, stored.podcastGuestVoice);
+  } catch {
+    return { ...DEFAULT_VOICES };
+  }
 }
 
 /** Full teardown: cancel generation, free audio/script resources, drop the
