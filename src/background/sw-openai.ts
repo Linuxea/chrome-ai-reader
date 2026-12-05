@@ -1,11 +1,14 @@
 import { streamToPort } from './chat-runner';
 import type { ChatMessage } from '../shared/types';
+import type { PromptKey } from '../shared/prompts';
 
 interface StreamOptions {
   response_format?: Record<string, unknown>;
   temperature?: number;
   /** F15: declare DeepSeek's web search tool for this chat (the panel's `webSearch` setting). */
   webSearch?: boolean;
+  /** The rule sent with that declaration — the chat's unless the caller has its own (the podcast's). */
+  webSearchRule?: PromptKey;
 }
 
 /**
@@ -24,6 +27,7 @@ export async function callOpenAI(
     jsonMode: options?.response_format?.type === 'json_object',
     emitThinking: true,
     webSearch: options?.webSearch,
+    webSearchRule: options?.webSearchRule,
   });
 }
 

@@ -8,18 +8,31 @@ const { store, seekToRoundMock, skipByMock, activateTabMock } = vi.hoisted(() =>
       get(keys: unknown, cb?: (r: unknown) => void) {
         const result: Record<string, unknown> = {};
         const keyList = Array.isArray(keys) ? keys : [keys];
-        keyList.forEach(k => { if (store[storeKey][k as string] !== undefined) result[k as string] = store[storeKey][k as string]; });
-        if (cb) { cb(result); return; }
+        keyList.forEach((k) => {
+          if (store[storeKey][k as string] !== undefined) result[k as string] = store[storeKey][k as string];
+        });
+        if (cb) {
+          cb(result);
+          return;
+        }
         return Promise.resolve(result);
       },
       set(items: Record<string, unknown>, cb?: () => void) {
-        Object.entries(items).forEach(([k, v]) => { store[storeKey][k] = v; });
-        if (cb) { cb(); return; }
+        Object.entries(items).forEach(([k, v]) => {
+          store[storeKey][k] = v;
+        });
+        if (cb) {
+          cb();
+          return;
+        }
         return Promise.resolve();
       },
       remove(keys: unknown, cb?: () => void) {
-        (Array.isArray(keys) ? keys : [keys]).forEach(k => delete store[storeKey][k as string]);
-        if (cb) { cb(); return; }
+        (Array.isArray(keys) ? keys : [keys]).forEach((k) => delete store[storeKey][k as string]);
+        if (cb) {
+          cb();
+          return;
+        }
         return Promise.resolve();
       },
     };
@@ -63,19 +76,20 @@ const { store, seekToRoundMock, skipByMock, activateTabMock } = vi.hoisted(() =>
 
 // The seek primitives have nothing to act on without a real audio element —
 // what the components test is that the right one is called.
-vi.mock('@/panel/lib/podcast-controller', async importOriginal => ({
+vi.mock('@/panel/lib/podcast-controller', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/panel/lib/podcast-controller')>()),
   seekToRound: seekToRoundMock,
   skipBy: skipByMock,
 }));
 
-vi.mock('@/platform/tabs', async importOriginal => ({
+vi.mock('@/platform/tabs', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/platform/tabs')>()),
   activateTab: activateTabMock,
 }));
 
 import { PodcastCard } from '@/panel/components/panels/PodcastCard';
 import { PodcastMiniPlayer } from '@/panel/components/panels/PodcastMiniPlayer';
+import type { WebResult } from '@/shared/types';
 import { usePodcastStore, type NowPlaying, type NlpRound, type RoundTiming } from '@/panel/stores/podcast-store';
 import { useTabsStore } from '@/panel/stores/tabs-store';
 
@@ -108,7 +122,9 @@ function seedPlaying(currentTime = 5, duration = 60, playing = true) {
 }
 
 async function resetAll() {
-  store.session = {}; store.sync = {}; store.local = {};
+  store.session = {};
+  store.sync = {};
+  store.local = {};
   seekToRoundMock.mockClear();
   skipByMock.mockClear();
   activateTabMock.mockClear();
@@ -209,6 +225,44 @@ describe('PodcastCard', () => {
 
     fireEvent.click(toggle);
     expect(screen.queryByText('第6句')).toBeNull();
+  });
+
+  it('while the model is searching the web, the status line says so instead of "generating script"', () => {
+    seedSession({ title: '', script: [], status: 'generating_script', searching: true });
+    render(<PodcastCard />);
+    expect(screen.getByRole('status').textContent).toContain('正在联网搜索…');
+  });
+
+  it('an episode that searched shows its search trace under the expanded dialogue, and only there', () => {
+    const source = { url: 'https://a.test/', title: 'A' };
+    const web: WebResult = {
+      steps: [
+        {
+          id: 'c1',
+          kind: 'search',
+          status: 'completed',
+          action: { type: 'search', queries: ['q'] },
+          sources: [source],
+        },
+      ],
+      sources: [source],
+      citations: [],
+      searches: 1,
+      pages: 0,
+    };
+    seedSession({ script: rounds(2), status: 'done', web });
+    seedPlaying(5, 20, false);
+    usePodcastStore.getState().setRoundTimings(timings(2));
+    render(<PodcastCard />);
+
+    // collapsed: the line being spoken, no trace
+    expect(screen.getByText('第1句')).toBeTruthy();
+    expect(screen.queryByText(/已联网搜索/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '逐字稿 · 2 句' }));
+    expect(screen.getByText('已联网搜索 · 1 次搜索')).toBeTruthy();
+    // the trace is not a round: it cannot be clicked to seek
+    expect(screen.getByText('已联网搜索 · 1 次搜索').closest('button')).toBeNull();
   });
 
   it('clicking a round whose audio is buffered plays it from there; later rounds are inert', () => {

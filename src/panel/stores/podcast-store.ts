@@ -26,6 +26,7 @@
  * generating, graceful pause-keep-buffers while playing).
  */
 import { create } from 'zustand';
+import type { WebResult } from '@/shared/types';
 
 // --- Now-playing registry types (semantic port of now-playing.ts) -----------
 
@@ -58,6 +59,10 @@ export interface NowPlaying {
   statusText?: string;
   /** Quote-preview source text the podcast was generated from, if any. */
   sourcePreview?: string;
+  /** The script's model call is looking something up on the web (F15) — the card says so while it lasts. */
+  searching?: boolean;
+  /** What that web search did (F15), shown as a trace in the transcript; absent when it did not search. */
+  web?: WebResult;
 }
 
 export interface RoundTiming {

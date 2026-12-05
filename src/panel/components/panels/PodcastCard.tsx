@@ -106,8 +106,12 @@ function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
   const remaining = Math.max(0, extent - currentTime);
   const title = np.title || np.originTabTitle || t('podcast.cardTitle');
   const coverState: CoverState = scriptPhase || audioPending ? 'generating' : playing ? 'playing' : 'idle';
+  // While the script's model call is searching the web (F15), that is the
+  // news — "generating script" would hide the slowest part of the wait.
   const statusText = scriptPhase
-    ? t('podcast.generatingScript')
+    ? np.searching
+      ? t('web.searching')
+      : t('podcast.generatingScript')
     : np.script.length > 0
       ? t('podcast.synthesizing', { done: String(roundTimings.length), total: String(np.script.length) })
       : t('podcast.generatingAudio');
@@ -305,6 +309,7 @@ function PodcastCardBody({ np }: { np: NowPlaying }): JSX.Element {
           onToggle={() => setExpanded((v) => !v)}
           onSeek={seekToRound}
           sourcePreview={np.sourcePreview}
+          web={np.web}
         />
       )}
 

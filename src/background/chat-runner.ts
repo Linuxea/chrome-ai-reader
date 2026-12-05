@@ -14,7 +14,7 @@
 
 import { safePostMessage } from './sw-utils';
 import { readSettings, readStoredSettings, DEFAULT_API_BASE, DEFAULT_ANTHROPIC_API_BASE } from '../platform/settings';
-import { getPrompt, type Lang } from '../shared/prompts';
+import { getPrompt, type Lang, type PromptKey } from '../shared/prompts';
 import { buildLatestReminder } from '../shared/latest-reminder';
 import type { ChatMessage } from '../shared/types';
 import type { FinishReason, TokenUsage } from '../shared/protocol';
@@ -40,11 +40,20 @@ export interface RunOptions {
   /** errorKey for a missing API key (suggestions use their own wording). */
   noKeyErrorKey?: string;
   /**
-   * F15: declare DeepSeek's web search tool. Chat only — the batch callers
-   * (suggestions, podcast, annotation, …) never set it, and several of them
-   * use JSON mode, which the API refuses next to the tool.
+   * F15: declare DeepSeek's web search tool. Two callers set it — the chat
+   * and the podcast script — and both go through `streamToPort`; the batch
+   * callers (suggestions, annotation, translation, …) never do, and several
+   * of them use JSON mode, which the API refuses next to the tool (so the
+   * podcast script drops JSON mode when it searches).
    */
   webSearch?: boolean;
+  /**
+   * The rule that goes with the declaration, as its own system message —
+   * a prompt key, picked in the UI language like any prompt. The chat's
+   * `websearch.rule` unless a caller has its own (the podcast's asks for the
+   * web where the chat's tells the model to stay off it unless it must).
+   */
+  webSearchRule?: PromptKey;
 }
 
 interface Resolved {
@@ -136,7 +145,12 @@ export async function streamToPort(port: chrome.runtime.Port, opts: RunOptions):
       // F15: the rule and the date reminder are built here, in the worker,
       // because only it knows the tool will actually be declared.
       ...(opts.webSearch
-        ? { webSearch: { rule: getPrompt('websearch.rule', lang), reminder: buildLatestReminder(lang) } }
+        ? {
+            webSearch: {
+              rule: getPrompt(opts.webSearchRule ?? 'websearch.rule', lang),
+              reminder: buildLatestReminder(lang),
+            },
+          }
         : {}),
     };
     for (let attempt = 1; ; attempt++) {

@@ -143,6 +143,13 @@ export interface PodcastLLMRequest {
   text: string;
   /** Image data URIs (vision mode) — sent to the model as image_url parts. */
   images?: string[];
+  /**
+   * F15: allow web search for the script — the chat's `webSearch` setting,
+   * read when the podcast starts. The worker then declares the search tool
+   * (and sends the podcast's search rule), and drops JSON mode, which the
+   * API refuses next to the tool.
+   */
+  webSearch?: boolean;
 }
 
 // ---------------------------------------------------------------------------

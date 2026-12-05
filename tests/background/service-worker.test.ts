@@ -256,6 +256,28 @@ describe('background/service-worker', () => {
       );
     });
 
+    it('a script that may search: no JSON mode (refused next to the tool), the tool declared, the podcast’s own rule', async () => {
+      const port = createMockPortForRoute('podcast-llm');
+      onConnectListener()!(port);
+      port._receiveMessage({ type: 'generate', prompt: 'sys', text: 'content', webSearch: true });
+
+      await vi.waitFor(() => expect(callOpenAI).toHaveBeenCalled());
+      expect(callOpenAI).toHaveBeenCalledWith(
+        [{ role: 'user', content: 'sys\n\ncontent' }],
+        expect.objectContaining({ name: 'podcast-llm' }),
+        { response_format: undefined, webSearch: true, webSearchRule: 'podcast.websearch' }
+      );
+    });
+
+    it('a script that may not search asks for exactly what it always did: JSON mode, no tool', async () => {
+      const port = createMockPortForRoute('podcast-llm');
+      onConnectListener()!(port);
+      port._receiveMessage({ type: 'generate', prompt: 'sys', text: 'content', webSearch: false });
+
+      await vi.waitFor(() => expect(callOpenAI).toHaveBeenCalled());
+      expect(vi.mocked(callOpenAI).mock.calls.at(-1)![2]).toEqual({ response_format: { type: 'json_object' } });
+    });
+
     it('disconnects an extension-only port opened by a content script', () => {
       const port = createMockPortForRoute('ai-chat', CONTENT_SENDER);
       onConnectListener()!(port);

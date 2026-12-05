@@ -13,7 +13,9 @@ import type { CSSProperties, JSX } from 'react';
 import { motion } from 'motion/react';
 import { ChevronDown, Quote } from 'lucide-react';
 import { t } from '@/shared/i18n.js';
+import type { WebResult } from '@/shared/types';
 import type { NlpRound, RoundTiming } from '@/panel/stores/podcast-store';
+import { WebTraceView } from '@/panel/components/chat/WebTraceView';
 import { SpeakerAvatar, speakerClass, speakerRole } from './PodcastSpeaker';
 
 /** How long a manual scroll keeps the list from following the audio. */
@@ -35,6 +37,8 @@ export interface PodcastTranscriptProps {
   onSeek: (index: number) => void;
   /** The selection the programme was made from, if any. */
   sourcePreview?: string;
+  /** What the script's web search did (F15) — a trace under the dialogue, like an answer's. */
+  web?: WebResult;
 }
 
 /**
@@ -73,7 +77,7 @@ function DraftLines(): JSX.Element {
 
 type RoundListProps = Pick<
   PodcastTranscriptProps,
-  'script' | 'activeRound' | 'roundTimings' | 'bufferedEnd' | 'currentTime' | 'playing' | 'onSeek'
+  'script' | 'activeRound' | 'roundTimings' | 'bufferedEnd' | 'currentTime' | 'playing' | 'onSeek' | 'web'
 >;
 
 function RoundList({
@@ -84,6 +88,7 @@ function RoundList({
   currentTime,
   playing,
   onSeek,
+  web,
 }: RoundListProps): JSX.Element {
   const activeRef = useRef<HTMLButtonElement | null>(null);
   /** Until when the list must not follow the audio (the listener scrolled). */
@@ -137,6 +142,13 @@ function RoundList({
           </button>
         );
       })}
+      {/* Where the episode's outside facts came from — the same collapsed
+          trace an answer gets, under the dialogue it belongs to. */}
+      {web && web.steps.length > 0 && (
+        <div className="px-2 py-1.5">
+          <WebTraceView steps={web.steps} />
+        </div>
+      )}
     </motion.div>
   );
 }
@@ -154,6 +166,7 @@ export function PodcastTranscript(p: PodcastTranscriptProps): JSX.Element {
     onToggle,
     onSeek,
     sourcePreview,
+    web,
   } = p;
   const shown = script[activeRound >= 0 ? activeRound : 0];
 
@@ -181,6 +194,7 @@ export function PodcastTranscript(p: PodcastTranscriptProps): JSX.Element {
             currentTime={currentTime}
             playing={playing}
             onSeek={onSeek}
+            web={web}
           />
         ) : (
           <CurrentLine

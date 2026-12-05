@@ -83,8 +83,16 @@ registerPort(PORT_NAMES.SUGGEST_QUESTIONS, 'extension', async (msg, port) => {
 
 registerPort(PORT_NAMES.PODCAST_LLM, 'extension', async (msg, port) => {
   if (msg.type === 'generate') {
-    await callOpenAI([buildPodcastUserMessage(msg as unknown as PodcastLLMRequest)], port, {
-      response_format: { type: 'json_object' },
+    const req = msg as unknown as PodcastLLMRequest;
+    const search = req.webSearch === true;
+    await callOpenAI([buildPodcastUserMessage(req)], port, {
+      // JSON mode is refused next to the search tool (F15) — so a script that
+      // may search asks for the JSON in the prompt alone, and the panel's
+      // parser takes a fence, prose around it, trailing commas.
+      response_format: search ? undefined : { type: 'json_object' },
+      // …and gets the podcast's own rule, which asks for the web where the
+      // chat's tells the model to stay off it unless it must.
+      ...(search ? { webSearch: true, webSearchRule: 'podcast.websearch' as const } : {}),
     });
   }
 });

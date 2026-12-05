@@ -24,7 +24,10 @@ describe('shared/prompts', () => {
     });
 
     it('inserts values verbatim: no $-pattern expansion, no re-expansion of placeholders inside values', () => {
-      const out = getPrompt('default.article', 'zh', { title: 'has {content} inside', content: "code: s.replace(x, '$&') $' $1" });
+      const out = getPrompt('default.article', 'zh', {
+        title: 'has {content} inside',
+        content: "code: s.replace(x, '$&') $' $1",
+      });
       expect(out).toContain('has {content} inside');
       expect(out).toContain("code: s.replace(x, '$&') $' $1");
     });
@@ -169,11 +172,35 @@ describe('shared/prompts', () => {
       expect(getPrompt('podcast.system', 'zh')).toContain('"rounds"');
       expect(getPrompt('podcast.system', 'zh')).toMatch(/不要.*markdown|不要输出任何其他内容/);
     });
+
+    it('lets facts come from the web when the script may search — and wants ONLY the JSON, with no sources in it', () => {
+      const zh = getPrompt('podcast.system', 'zh');
+      // "faithful to the source" used to be absolute, which contradicted a search
+      expect(zh).not.toContain('必须源自原文');
+      expect(zh).toContain('材料之外的事实必须来自联网查到的结果');
+      expect(zh).toMatch(/不要来源、引用标记或链接/); // a URL or a marker would be read aloud
+    });
+
+    it('has a search rule of its own, which asks for the web — zh only, like the prompt', () => {
+      const rule = getPrompt('podcast.websearch', 'zh');
+      expect(getPrompt('podcast.websearch', 'en')).toBe(rule);
+      expect(rule).not.toBe(getPrompt('websearch.rule', 'zh'));
+      expect(rule).toContain('必须先联网查证'); // it asks; the chat's rule holds back
+      expect(rule).toContain('不要念网址'); // spoken lines only
+      expect(rule).toContain('材料之外的事实只能来自联网结果'); // and the base rule still holds
+    });
   });
 
   describe('quick-action prompts', () => {
     it('all six action prompt keys exist for both languages', () => {
-      const keys = ['summarize.full', 'summarize.quote', 'translate.full', 'translate.quote', 'keyInfo.full', 'keyInfo.quote'] as const;
+      const keys = [
+        'summarize.full',
+        'summarize.quote',
+        'translate.full',
+        'translate.quote',
+        'keyInfo.full',
+        'keyInfo.quote',
+      ] as const;
       for (const k of keys) {
         expect(getPrompt(k, 'zh').length).toBeGreaterThan(8);
         expect(getPrompt(k, 'en').length).toBeGreaterThan(8);

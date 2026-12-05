@@ -19,7 +19,11 @@ const { scripts, requests, settings, posted } = vi.hoisted(() => ({
 function fakeProvider(name: string) {
   return {
     async *stream(config: { apiBase: string }, req: ChatRequest, signal: AbortSignal) {
-      requests.push({ provider: name, req: structuredClone({ ...req, messages: req.messages.map((m) => ({ ...m, providerContent: undefined })) }), apiBase: config.apiBase });
+      requests.push({
+        provider: name,
+        req: structuredClone({ ...req, messages: req.messages.map((m) => ({ ...m, providerContent: undefined })) }),
+        apiBase: config.apiBase,
+      });
       const s: Script = scripts.shift() ?? [];
       if (s === 'hang') {
         await new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error('aborted'))));
@@ -37,12 +41,15 @@ function fakeProvider(name: string) {
 vi.mock('../../src/background/providers/openai', () => ({ openaiProvider: fakeProvider('openai') }));
 vi.mock('../../src/background/providers/anthropic', () => ({ anthropicProvider: fakeProvider('anthropic') }));
 vi.mock('../../src/background/usage', () => ({ recordUsage: vi.fn() }));
-vi.mock('../../src/background/sw-utils', () => ({ safePostMessage: (_p: unknown, m: Record<string, unknown>) => posted.push(m) }));
+vi.mock('../../src/background/sw-utils', () => ({
+  safePostMessage: (_p: unknown, m: Record<string, unknown>) => posted.push(m),
+}));
 vi.mock('../../src/platform/settings', () => ({
   DEFAULT_API_BASE: 'https://api.deepseek.com',
   DEFAULT_ANTHROPIC_API_BASE: 'https://api.anthropic.com',
   readSettings: async (keys: string[]) => Object.fromEntries(keys.map((k) => [k, settings[k]])),
-  readStoredSettings: async (keys: string[]) => Object.fromEntries(keys.filter((k) => settings[k] !== undefined).map((k) => [k, settings[k]])),
+  readStoredSettings: async (keys: string[]) =>
+    Object.fromEntries(keys.filter((k) => settings[k] !== undefined).map((k) => [k, settings[k]])),
 }));
 
 import { streamToPort, completeChat, IDLE_TIMEOUT_MS, MAX_ATTEMPTS } from '../../src/background/chat-runner';
@@ -52,25 +59,43 @@ function mockPort() {
   const msgListeners = new Set<(m: unknown) => void>();
   const discListeners = new Set<() => void>();
   return {
-    onMessage: { addListener: (f: (m: unknown) => void) => msgListeners.add(f), removeListener: (f: (m: unknown) => void) => msgListeners.delete(f) },
-    onDisconnect: { addListener: (f: () => void) => discListeners.add(f), removeListener: (f: () => void) => discListeners.delete(f) },
-    send(m: unknown) { msgListeners.forEach((f) => f(m)); },
+    onMessage: {
+      addListener: (f: (m: unknown) => void) => msgListeners.add(f),
+      removeListener: (f: (m: unknown) => void) => msgListeners.delete(f),
+    },
+    onDisconnect: {
+      addListener: (f: () => void) => discListeners.add(f),
+      removeListener: (f: () => void) => discListeners.delete(f),
+    },
+    send(m: unknown) {
+      msgListeners.forEach((f) => f(m));
+    },
     /** The panel's end of the port went away. */
-    _disconnect() { discListeners.forEach((f) => f()); },
+    _disconnect() {
+      discListeners.forEach((f) => f());
+    },
   } as unknown as chrome.runtime.Port & { send(m: unknown): void; _disconnect(): void };
 }
 
 beforeEach(() => {
-  scripts.length = 0; requests.length = 0; posted.length = 0;
+  scripts.length = 0;
+  requests.length = 0;
+  posted.length = 0;
   for (const k of Object.keys(settings)) delete settings[k];
   Object.assign(settings, { apiKey: 'k', modelName: 'main-model' });
   vi.mocked(recordUsage).mockClear();
 });
-afterEach(() => { vi.useRealTimers(); });
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 describe('chat-runner streamToPort', () => {
   it('streams chunks then one done with finish reason, usage and model; records usage', async () => {
-    scripts.push([{ type: 'text', text: 'a' }, { type: 'thinking', text: 't' }, { type: 'finish', reason: 'stop', usage: { inputTokens: 5, outputTokens: 2 } }]);
+    scripts.push([
+      { type: 'text', text: 'a' },
+      { type: 'thinking', text: 't' },
+      { type: 'finish', reason: 'stop', usage: { inputTokens: 5, outputTokens: 2 } },
+    ]);
     await streamToPort(mockPort(), { messages: [{ role: 'user', content: 'q' }] });
     expect(posted).toEqual([
       { type: 'chunk', content: 'a' },
@@ -91,7 +116,11 @@ describe('chat-runner streamToPort', () => {
     Object.assign(settings, { provider: 'anthropic' });
     scripts.push([{ type: 'finish', reason: 'stop' }]);
     await streamToPort(mockPort(), { messages: [] });
-    expect(requests[0]).toMatchObject({ provider: 'anthropic', apiBase: 'https://api.anthropic.com', req: { model: 'main-model' } });
+    expect(requests[0]).toMatchObject({
+      provider: 'anthropic',
+      apiBase: 'https://api.anthropic.com',
+      req: { model: 'main-model' },
+    });
   });
 
   it('gives up on a silent upstream after the idle timeout', async () => {
@@ -107,13 +136,20 @@ describe('chat-runner streamToPort', () => {
 
   // A connection that drops before any answer text → one automatic retry.
   describe('retry when the connection drops before any answer text', () => {
-    const STARTED_EVENT = { type: 'call_started' as const, step: 0, call: { id: 'c1', index: 0, kind: 'deep_search' as const, action: { type: 'search' as const, queries: ['q'] } } };
+    const STARTED_EVENT = {
+      type: 'call_started' as const,
+      step: 0,
+      call: { id: 'c1', index: 0, kind: 'deep_search' as const, action: { type: 'search' as const, queries: ['q'] } },
+    };
     const STARTED: ChatDelta = { type: 'search_event', event: STARTED_EVENT };
     const drop = new TypeError('network error');
 
     it('retries once with the same request and delivers the second attempt', async () => {
       scripts.push({ deltas: [STARTED, { type: 'thinking', text: 'hmm' }], fail: drop });
-      scripts.push([{ type: 'text', text: 'ok' }, { type: 'finish', reason: 'stop', usage: { inputTokens: 5, outputTokens: 2 } }]);
+      scripts.push([
+        { type: 'text', text: 'ok' },
+        { type: 'finish', reason: 'stop', usage: { inputTokens: 5, outputTokens: 2 } },
+      ]);
       await streamToPort(mockPort(), { messages: [{ role: 'user', content: 'q' }], webSearch: true });
       expect(posted).toEqual([
         { type: 'search_event', event: STARTED_EVENT },
@@ -131,7 +167,10 @@ describe('chat-runner streamToPort', () => {
     it('does not retry once answer text has been delivered', async () => {
       scripts.push({ deltas: [{ type: 'text', text: 'part' }], fail: drop });
       await streamToPort(mockPort(), { messages: [] });
-      expect(posted).toEqual([{ type: 'chunk', content: 'part' }, { type: 'error', error: 'network error' }]);
+      expect(posted).toEqual([
+        { type: 'chunk', content: 'part' },
+        { type: 'error', error: 'network error' },
+      ]);
       expect(requests).toHaveLength(1);
     });
 
@@ -158,7 +197,9 @@ describe('chat-runner streamToPort', () => {
       // The drop happens only after the runner has registered its disconnect
       // listener (which it does once the settings are read) and the panel left.
       let release!: () => void;
-      const gate = new Promise<void>((resolve) => { release = resolve; });
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
       scripts.push({ deltas: [{ type: 'thinking', text: 'x' }], fail: drop, gate });
       const port = mockPort();
       const run = streamToPort(port, { messages: [] });
@@ -174,8 +215,18 @@ describe('chat-runner streamToPort', () => {
   // F15 web search
   it('web search: builds the rule + reminder for the provider and forwards call events and the result', async () => {
     settings.language = 'en';
-    const web: WebResult = { steps: [], sources: [{ url: 'https://a.test/', title: 'A' }], citations: [{ start: 0, end: 3, source: 0 }], searches: 1, pages: 0 };
-    const started = { type: 'call_started' as const, step: 0, call: { id: 'c1', index: 0, kind: 'deep_search' as const, action: { type: 'search' as const, queries: ['q'] } } };
+    const web: WebResult = {
+      steps: [],
+      sources: [{ url: 'https://a.test/', title: 'A' }],
+      citations: [{ start: 0, end: 3, source: 0 }],
+      searches: 1,
+      pages: 0,
+    };
+    const started = {
+      type: 'call_started' as const,
+      step: 0,
+      call: { id: 'c1', index: 0, kind: 'deep_search' as const, action: { type: 'search' as const, queries: ['q'] } },
+    };
     scripts.push([
       { type: 'search_event', event: { type: 'step_reasoning_done', step: 0 } },
       { type: 'search_event', event: started },
@@ -200,7 +251,10 @@ describe('chat-runner streamToPort', () => {
     scripts.push([{ type: 'finish', reason: 'stop' }]);
     await streamToPort(mockPort(), { messages: [] });
     expect(requests[0].req.webSearch).toBeUndefined();
-    scripts.push([{ type: 'text', text: 'x' }, { type: 'finish', reason: 'stop' }]);
+    scripts.push([
+      { type: 'text', text: 'x' },
+      { type: 'finish', reason: 'stop' },
+    ]);
     await completeChat({ messages: [], webSearch: true, jsonMode: true });
     expect(requests[1].req.webSearch).toBeUndefined();
     expect(requests[1].req.jsonMode).toBe(true);
@@ -214,11 +268,26 @@ describe('chat-runner streamToPort', () => {
       reminder: expect.stringMatching(/,Web,中文$/),
     });
   });
+
+  it('web search: a caller with its own rule gets that one — the podcast script, which asks for the web', async () => {
+    scripts.push([{ type: 'finish', reason: 'stop' }]);
+    await streamToPort(mockPort(), { messages: [], webSearch: true, webSearchRule: 'podcast.websearch' });
+    expect(requests[0].req.webSearch).toEqual({
+      rule: getPrompt('podcast.websearch', 'zh'),
+      reminder: expect.stringMatching(/,Web,中文$/), // the same date line as ever
+    });
+    // a different text from the chat's rule, and the tool is still declared
+    expect(requests[0].req.webSearch!.rule).not.toBe(getPrompt('websearch.rule', 'zh'));
+  });
 });
 
 describe('chat-runner completeChat', () => {
   it('collects the text', async () => {
-    scripts.push([{ type: 'text', text: '{"a":' }, { type: 'text', text: '1}' }, { type: 'finish', reason: 'stop' }]);
+    scripts.push([
+      { type: 'text', text: '{"a":' },
+      { type: 'text', text: '1}' },
+      { type: 'finish', reason: 'stop' },
+    ]);
     const r = await completeChat({ messages: [], jsonMode: true });
     expect(r.text).toBe('{"a":1}');
     expect(requests[0].req.jsonMode).toBe(true);

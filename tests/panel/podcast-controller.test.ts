@@ -285,6 +285,58 @@ describe('podcast-controller — click flow', () => {
     expect(usePodcastStore.getState().nowPlaying?.script.map((round) => round.speakerLabel)).toEqual(['A', 'B']);
   });
 
+  it('the script request carries the chat’s web-search switch, and nothing else changes', async () => {
+    store.sync = { webSearch: false };
+    await driveToAudioPhase();
+    expect(portNamed('podcast-llm')!.postMessage.mock.calls[0]![0]).not.toHaveProperty('webSearch');
+
+    stopPodcast();
+    store.sync = { webSearch: true };
+    await driveToAudioPhase();
+    const request = portNamed('podcast-llm')!.postMessage.mock.calls[0]![0] as Record<string, unknown>;
+    expect(request).toMatchObject({ type: 'generate', webSearch: true });
+    expect(Object.keys(request).sort()).toEqual(['prompt', 'text', 'type', 'webSearch']); // the prompt itself is untouched
+  });
+
+  it('while the model searches, the card says so — and the search trace is kept for the transcript', async () => {
+    store.sync = { webSearch: true };
+    const opened = ports.length;
+    const p = startPodcast();
+    const llm = () => ports.slice(opened).find((port) => port.name === 'podcast-llm')!;
+    await vi.waitFor(() => expect(llm()).toBeTruthy());
+    const searching = () => usePodcastStore.getState().nowPlaying?.searching;
+    expect(searching()).toBeUndefined();
+
+    const started = {
+      type: 'call_started',
+      step: 0,
+      call: { id: 'c1', index: 0, kind: 'deep_search', action: { type: 'search', queries: ['瑞利散射 最新研究'] } },
+    };
+    llm().emit({ type: 'search_event', event: started });
+    expect(usePodcastStore.getState().nowPlaying).toMatchObject({ status: 'generating_script', searching: true });
+
+    llm().emit({ type: 'thinking', content: '想一想' }); // reasoning is not the answer: still searching
+    expect(searching()).toBe(true);
+    llm().emit({ type: 'chunk', content: SCRIPT });
+    expect(searching()).toBe(false); // the script is being written
+
+    llm().emit({ type: 'search_event', event: { ...started, step: 1 } }); // the model looks again mid-answer
+    expect(searching()).toBe(true);
+
+    const web = { steps: [], sources: [{ url: 'https://a.test/', title: 'A' }], citations: [], searches: 1, pages: 0 };
+    llm().emit({ type: 'done', web });
+    await p;
+    expect(usePodcastStore.getState().nowPlaying).toMatchObject({ status: 'generating_audio', searching: false, web });
+  });
+
+  it('a stream that ends without searching leaves no trace behind', async () => {
+    store.sync = { webSearch: true };
+    await driveToAudioPhase(); // script `done` arrives without `web`
+    const np = usePodcastStore.getState().nowPlaying!;
+    expect(np.web).toBeUndefined();
+    expect(np.searching).toBeFalsy();
+  });
+
   it('script → parse → audio: full happy path, ordered bytes, flag lifecycle', async () => {
     const p = startPodcast();
     await vi.waitFor(() => expect(portNamed('podcast-llm')).toBeTruthy());

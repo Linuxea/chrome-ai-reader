@@ -34,6 +34,7 @@ import { stripMarkdownFence, extractJsonObject, repairLLMJson } from '@/shared/j
 import { downloadFile } from '@/shared/download';
 import { safePortDisconnect, safeEndOfStream } from '@/shared/chrome-helpers';
 import type { PodcastLLMRequest } from '@/shared/protocol';
+import type { WebResult } from '@/shared/types';
 import { PODCAST_DEFAULT_VOICES, resolvePodcastVoices, type PodcastVoicePair } from '@/shared/podcast-voices';
 import { openAIChatPort, openPodcastLLMPort, openPodcastAudioPort } from '@/platform/ports';
 import { readSettings } from '@/platform/settings';
@@ -61,7 +62,7 @@ import { useComposerStore } from '@/panel/stores/composer-store';
 
 /**
  * The script has two speakers: `A` hosts, `B` is the guest. Which VOICE each
- * one is comes from the settings, per podcast (loadPodcastVoices →
+ * one is comes from the settings, per podcast (loadPodcastSettings →
  * resolvePodcastVoices); this pair is what an unset setting means, and what
  * the parse helpers use when no other pair is passed.
  */
@@ -388,6 +389,8 @@ interface ScriptPortMessage {
   content?: string;
   error?: string;
   errorKey?: string;
+  /** On `done`: what the script's web search did (F15) — absent when it did not search. */
+  web?: WebResult;
 }
 interface AudioPortMessage {
   type: string;
@@ -595,7 +598,8 @@ async function onScriptDone(fullScript: string, voices: Readonly<PodcastVoicePai
 async function generateScript(
   textContent: string,
   images: string[] = [],
-  voices: Readonly<PodcastVoicePair> = DEFAULT_VOICES
+  voices: Readonly<PodcastVoicePair> = DEFAULT_VOICES,
+  webSearch = false
 ): Promise<void> {
   const port = openPodcastLLMPort();
   llmPort = port;
@@ -606,22 +610,42 @@ async function generateScript(
     text: textContent,
   };
   if (images.length > 0) req.images = images;
+  // The chat's web-search switch: the worker then declares the tool for this
+  // script (and drops JSON mode, which the API refuses next to it).
+  if (webSearch) req.webSearch = true;
   port.postMessage(req);
   await new Promise<void>((resolve) => {
     resolveScriptPromise = resolve;
+    /** Flip-flopped by the worker's search events; the card says "searching the web" while it is on. */
+    let searching = false;
+    const setSearching = (on: boolean): void => {
+      if (searching === on) return;
+      searching = on;
+      store().updateNowPlaying({ searching: on });
+    };
     port.onMessage.addListener((msg: ScriptPortMessage) => {
       if (msg.type === 'chunk' && msg.content) {
         fullScript += msg.content;
+        setSearching(false); // the answer has started: it is writing now
+      } else if (msg.type === 'search_event') {
+        // A search can run between two rounds of thinking too — every event
+        // puts the card back on "searching".
+        setSearching(true);
       } else if (msg.type === 'done') {
         safePortDisconnect(port);
         llmPort = null;
         resolveScriptPromise = null;
+        setSearching(false);
+        // What the searches found (the API reports it once, on `done`) —
+        // the transcript shows it as a trace. Nothing when it did not search.
+        if (msg.web) store().updateNowPlaying({ web: msg.web });
         if (!cancelled) void onScriptDone(fullScript, voices);
         resolve();
       } else if (msg.type === 'error') {
         safePortDisconnect(port);
         llmPort = null;
         resolveScriptPromise = null;
+        setSearching(false);
         if (!cancelled) {
           setStatus('error', msg.errorKey ? t(msg.errorKey) : msg.error || t('podcast.error'));
           resetPodcastState();
@@ -639,6 +663,7 @@ async function generateScript(
         return;
       }
       if (isNowPlayingGenerating()) {
+        setSearching(false);
         if (!fullScript) {
           setStatus('error', t('podcast.error'));
           resetPodcastState();
@@ -792,25 +817,40 @@ export async function startPodcast(): Promise<void> {
     sourcePreview,
   });
 
-  const voices = await loadPodcastVoices();
+  const settings = await loadPodcastSettings();
   if (cancelled) return; // stopPodcast while the settings were being read
-  await generateScript(textContent, imageUris, voices);
+  await generateScript(textContent, imageUris, settings.voices, settings.webSearch);
+}
+
+/** What a podcast takes from the settings, read once, when it starts. */
+interface PodcastSettings {
+  voices: PodcastVoicePair;
+  /**
+   * The chat's web-search switch (F15, on by default). On → the worker
+   * declares the search tool for the script and sends the podcast's search
+   * rule; the model then checks and updates the episode with the web.
+   */
+  webSearch: boolean;
 }
 
 /**
  * The pair this podcast speaks with — `podcastHostVoice` / `podcastGuestVoice`
  * as the user set them on the options page, resolved (blanks → defaults, two
- * hosts never share a voice). Read once per podcast, right before the script
- * is requested, so a setting changed mid-generation applies to the NEXT one.
- * Storage unreadable → the defaults: a podcast in the default voices beats
- * no podcast.
+ * hosts never share a voice) — and whether the script may search. Read once
+ * per podcast, right before the script is requested, so a setting changed
+ * mid-generation applies to the NEXT one. Storage unreadable → the defaults
+ * and no search: a podcast in the default voices without the tool beats no
+ * podcast.
  */
-async function loadPodcastVoices(): Promise<PodcastVoicePair> {
+async function loadPodcastSettings(): Promise<PodcastSettings> {
   try {
-    const stored = await readSettings(['podcastHostVoice', 'podcastGuestVoice']);
-    return resolvePodcastVoices(stored.podcastHostVoice, stored.podcastGuestVoice);
+    const stored = await readSettings(['podcastHostVoice', 'podcastGuestVoice', 'webSearch']);
+    return {
+      voices: resolvePodcastVoices(stored.podcastHostVoice, stored.podcastGuestVoice),
+      webSearch: stored.webSearch === true,
+    };
   } catch {
-    return { ...DEFAULT_VOICES };
+    return { voices: { ...DEFAULT_VOICES }, webSearch: false };
   }
 }
 

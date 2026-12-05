@@ -54,6 +54,7 @@ export type PromptKey =
   | 'annotation.system'
   | 'annotation.user'
   | 'podcast.system'
+  | 'podcast.websearch'
   | 'podcast.meta';
 
 type PromptTable = Record<PromptKey, string>;
@@ -333,7 +334,7 @@ const ZH: PromptTable = {
     '',
     '## 写作规范',
     '',
-    '1. **忠实原文**：所有事实、数据、引述必须源自原文，严禁编造',
+    '1. **事实有据**：所有事实、数据、引述必须源自待处理的内容；如果本次可以联网搜索，材料之外的事实必须来自联网查到的结果，并采用最新信息。严禁编造',
     '2. **口语化表达**：',
     '   - 使用短句和口语衔接词（"对"、"没错"、"但你有没有想过"、"举个例子来说"）',
     '   - 避免书面语长句、排比句、公文腔',
@@ -344,11 +345,25 @@ const ZH: PromptTable = {
     '',
     '## 输出格式',
     '',
-    '严格输出以下 JSON，不要输出任何其他内容（不要 markdown 代码块）：',
+    '严格输出以下 JSON，不要输出任何其他内容（不要 markdown 代码块，不要解释，不要来源、引用标记或链接）：',
     '{"rounds":[{"speaker":"A","text":"对话内容"},{"speaker":"B","text":"对话内容"}]}',
     '',
     '待处理的内容：',
   ].join('\n'),
+
+  // F15 web search for a podcast script. Like `websearch.rule` this is NOT
+  // part of the prompt above: the worker sends it as its own system message
+  // together with the tool declaration and the `latest_reminder` — all three
+  // or none — so the same `podcast.system` serves a podcast that cannot
+  // search (it then runs in JSON mode; the API refuses JSON mode next to the
+  // tool, so with search on the prompt alone asks for the JSON). Where chat's
+  // rule tells the model to leave the web alone unless it must, this one asks
+  // for the web: a listener turning search on for a podcast wants the
+  // episode checked and brought up to date, not "the article was enough".
+  // Spoken lines only — a URL or a citation marker would be read aloud, and
+  // the sources are shown by the card from what the API reports.
+  'podcast.websearch':
+    '这一期播客可以联网搜索，请把它用上。动笔前先看材料：只要话题涉及时效性内容（新闻、数据、价格、版本、近期进展），或者材料里的关键事实（人名、时间、数字、事件）需要核实，就必须先联网查证，以查到的最新信息为准，不要凭记忆写。材料之外值得补充的背景、最新进展和不同观点，也可以搜一搜再讲，让节目更有信息量。只有材料自身完整、话题又不随时间变化时，才可以不搜。查到的内容要融进对话里自然地说出来（例如"根据最新的报道"），不要念网址、来源列表或引用标记。下面对"事实有据"的要求照常适用：材料之外的事实只能来自联网结果。',
 };
 
 const EN: Partial<PromptTable> = {
@@ -569,7 +584,7 @@ const EN: Partial<PromptTable> = {
     '',
     'If nothing in the paragraph merits annotation, return {"annotations": []}.',
   ].join('\n'),
-  // 'podcast.system' intentionally omitted — zh-only feature (see note above).
+  // 'podcast.system' / 'podcast.websearch' intentionally omitted — zh-only feature (see note above).
 };
 
 const TABLES: Record<Lang, Partial<PromptTable>> = { zh: ZH, en: EN };
